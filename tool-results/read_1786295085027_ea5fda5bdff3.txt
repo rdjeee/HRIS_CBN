@@ -1,0 +1,1661 @@
+     1→'use client';
+     2→
+     3→import { useState, useMemo } from 'react';
+     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→import {
+     6→  FolderKanban,
+     7→  Plus,
+     8→  Clock,
+     9→  AlertTriangle,
+    10→  GitPullRequest,
+    11→  CheckCircle,
+    12→  XCircle,
+    13→  ArrowRight,
+    14→  LayoutGrid,
+    15→  List,
+    16→  ChevronLeft,
+    17→  ExternalLink,
+    18→  User,
+    19→  Users,
+    20→  Calendar,
+    21→  Zap,
+    22→  Shield,
+    23→  FileText,
+    24→  GripVertical,
+    25→  Ban,
+    26→  RotateCcw,
+    27→  Tag,
+    28→  Layers,
+    29→  CircleDot,
+    30→  Lock,
+    31→  Unlock,
+    32→  Info,
+    33→  Code2,
+    34→  Palette,
+    35→  TestTube,
+    36→  MonitorSmartphone,
+    37→} from 'lucide-react';
+    38→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+    39→import { Badge } from '@/components/ui/badge';
+    40→import { Button } from '@/components/ui/button';
+    41→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+    42→import { Input } from '@/components/ui/input';
+    43→import { Label } from '@/components/ui/label';
+    44→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    45→import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+    46→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    47→import { ScrollArea } from '@/components/ui/scroll-area';
+    48→import { Separator } from '@/components/ui/separator';
+    49→import { Progress } from '@/components/ui/progress';
+    50→import { Checkbox } from '@/components/ui/checkbox';
+    51→import { useAppStore } from '@/lib/store';
+    52→import { mockProjects, mockSprints, mockTickets, mockUsers } from '@/lib/mock-data';
+    53→import type {
+    54→  Project, Sprint, Ticket, TicketStatus, TicketPriority,
+    55→  TicketType, SDLCMethodology, ProjectStatus, User as UserType,
+    56→  TicketLabel, KaryawanSubRole,
+    57→} from '@/lib/types';
+    58→
+    59→// ============================================================
+    60→// Constants & Helpers
+    61→// ============================================================
+    62→
+    63→const COLUMN_ORDER: TicketStatus[] = ['todo', 'in_progress', 'ready_for_qa', 'in_review', 'done'];
+    64→
+    65→const COLUMN_LABELS: Record<TicketStatus, string> = {
+    66→  todo: 'To Do',
+    67→  in_progress: 'In Progress',
+    68→  ready_for_qa: 'Ready for QA',
+    69→  in_review: 'In Review',
+    70→  done: 'Done',
+    71→};
+    72→
+    73→const COLUMN_COLORS: Record<TicketStatus, string> = {
+    74→  todo: 'bg-slate-100 dark:bg-slate-900/40',
+    75→  in_progress: 'bg-sky-50 dark:bg-sky-950/30',
+    76→  ready_for_qa: 'bg-amber-50 dark:bg-amber-950/30',
+    77→  in_review: 'bg-violet-50 dark:bg-violet-950/30',
+    78→  done: 'bg-emerald-50 dark:bg-emerald-950/30',
+    79→};
+    80→
+    81→const COLUMN_HEADER_COLORS: Record<TicketStatus, string> = {
+    82→  todo: 'text-slate-600 dark:text-slate-400',
+    83→  in_progress: 'text-sky-600 dark:text-sky-400',
+    84→  ready_for_qa: 'text-amber-600 dark:text-amber-400',
+    85→  in_review: 'text-violet-600 dark:text-violet-400',
+    86→  done: 'text-emerald-600 dark:text-emerald-400',
+    87→};
+    88→
+    89→const PRIORITY_CONFIG: Record<TicketPriority, { label: string; className: string }> = {
+    90→  critical: { label: 'Critical', className: 'bg-red-100 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700' },
+    91→  high: { label: 'High', className: 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700' },
+    92→  medium: { label: 'Medium', className: 'bg-yellow-100 text-yellow-700 border-yellow-300 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700' },
+    93→  low: { label: 'Low', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/40 dark:text-slate-300 dark:border-slate-600' },
+    94→};
+    95→
+    96→const TYPE_CONFIG: Record<TicketType, { label: string; className: string; icon: React.ComponentType<{ className?: string }> }> = {
+    97→  feature: { label: 'Feature', className: 'bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700', icon: Zap },
+    98→  bug: { label: 'Bug', className: 'bg-red-100 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700', icon: AlertTriangle },
+    99→  technical_debt: { label: 'Tech Debt', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-600', icon: FileText },
+   100→  change_request: { label: 'Change Request', className: 'bg-violet-100 text-violet-700 border-violet-300 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-700', icon: GitPullRequest },
+   101→};
+   102→
+   103→const STATUS_CONFIG: Record<ProjectStatus, { label: string; className: string }> = {
+   104→  planning: { label: 'Planning', className: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/40 dark:text-slate-300 dark:border-slate-600' },
+   105→  active: { label: 'Active', className: 'bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700' },
+   106→  done: { label: 'Done', className: 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300 dark:border-teal-700' },
+   107→  on_hold: { label: 'On Hold', className: 'bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700' },
+   108→};
+   109→
+   110→const METHODOLOGY_CONFIG: Record<SDLCMethodology, { label: string; className: string }> = {
+   111→  scrum: { label: 'Scrum', className: 'bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700' },
+   112→  kanban: { label: 'Kanban', className: 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300 dark:border-teal-700' },
+   113→};
+   114→
+   115→const LABEL_CONFIG: Record<TicketLabel, { label: string; className: string }> = {
+   116→  frontend: { label: 'Frontend', className: 'bg-sky-100 text-sky-700 border-sky-300 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700' },
+   117→  backend: { label: 'Backend', className: 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700' },
+   118→  ui_ux: { label: 'UI/UX', className: 'bg-pink-100 text-pink-700 border-pink-300 dark:bg-pink-900/40 dark:text-pink-300 dark:border-pink-700' },
+   119→  technical_debt: { label: 'Tech Debt', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-600' },
+   120→  qa: { label: 'QA', className: 'bg-yellow-100 text-yellow-700 border-yellow-300 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700' },
+   121→};
+   122→
+   123→const ALL_LABELS: TicketLabel[] = ['frontend', 'backend', 'ui_ux', 'technical_debt', 'qa'];
+   124→
+   125→const SUBROLE_CONFIG: Record<KaryawanSubRole, { label: string; shortLabel: string; className: string; icon: React.ComponentType<{ className?: string }> }> = {
+   126→  backend_developer: { label: 'Backend Dev', shortLabel: 'BE', className: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300', icon: Code2 },
+   127→  frontend_developer: { label: 'Frontend Dev', shortLabel: 'FE', className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300', icon: MonitorSmartphone },
+   128→  qa: { label: 'QA', shortLabel: 'QA', className: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300', icon: TestTube },
+   129→  technical_leader: { label: 'Tech Lead', shortLabel: 'TL', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', icon: Shield },
+   130→  ui_ux_designer: { label: 'UI/UX', shortLabel: 'UX', className: 'bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300', icon: Palette },
+   131→  devops: { label: 'DevOps', shortLabel: 'DO', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800/40 dark:text-slate-400', icon: Layers },
+   132→};
+   133→
+   134→function SubRoleBadge({ subRole, size = 'xs' }: { subRole?: KaryawanSubRole; size?: 'xs' | 'sm' }) {
+   135→  if (!subRole) return null;
+   136→  const config = SUBROLE_CONFIG[subRole];
+   137→  const SubIcon = config.icon;
+   138→  if (size === 'sm') {
+   139→    return (
+   140→      <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${config.className}`}>
+   141→        <SubIcon className="w-2.5 h-2.5 mr-0.5" />{config.shortLabel}
+   142→      </Badge>
+   143→    );
+   144→  }
+   145→  return (
+   146→    <span className={`inline-flex items-center gap-0.5 text-[9px] px-1 py-0 rounded ${config.className}`}>
+   147→      <SubIcon className="w-2 h-2" />{config.shortLabel}
+   148→    </span>
+   149→  );
+   150→}
+   151→
+   152→function daysUntil(dateStr: string): number {
+   153→  const target = new Date(dateStr);
+   154→  const now = new Date();
+   155→  return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+   156→}
+   157→
+   158→function daysBetween(start: string, end: string): number {
+   159→  const s = new Date(start);
+   160→  const e = new Date(end);
+   161→  return Math.ceil((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+   162→}
+   163→
+   164→function formatDate(dateStr: string): string {
+   165→  return new Date(dateStr).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+   166→}
+   167→
+   168→function formatCycleTime(hours: number): string {
+   169→  if (hours < 24) return `${hours}h`;
+   170→  const days = Math.floor(hours / 24);
+   171→  const remaining = hours % 24;
+   172→  return remaining > 0 ? `${days}d ${remaining}h` : `${days}d`;
+   173→}
+   174→
+   175→// ============================================================
+   176→// Sub-Components
+   177→// ============================================================
+   178→
+   179→/** Ticket card inside board columns */
+   180→function TicketCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
+   181→  const priorityConfig = PRIORITY_CONFIG[ticket.priority];
+   182→  const typeConfig = TYPE_CONFIG[ticket.type];
+   183→  const TypeIcon = typeConfig.icon;
+   184→
+   185→  const borderClass = ticket.isCarryover
+   186→    ? 'border-orange-300 dark:border-orange-700'
+   187→    : ticket.status === 'blocked'
+   188→      ? 'border-red-300 dark:border-red-700'
+   189→      : 'border-border';
+   190→
+   191→  const assigneeUser = mockUsers.find(u => u.id === ticket.assigneeId);
+   192→  const reporterUser = mockUsers.find(u => u.id === ticket.reporterId);
+   193→  const isUnassigned = !ticket.assigneeId || ticket.assigneeId === '';
+   194→  const isTodoUnassigned = ticket.status === 'todo' && isUnassigned;
+   195→  const isSlaBreached = ticket.slaHours != null && ticket.cycleTimeHours != null && ticket.cycleTimeHours! > ticket.slaHours!;
+   196→
+   197→  return (
+   198→    <motion.div
+   199→      layout
+   200→      initial={{ opacity: 0, scale: 0.95 }}
+   201→      animate={{ opacity: 1, scale: 1 }}
+   202→      exit={{ opacity: 0, scale: 0.95 }}
+   203→      whileHover={{ y: -2 }}
+   204→      onClick={onClick}
+   205→      className={`cursor-pointer rounded-lg border ${borderClass} bg-white dark:bg-gray-900 p-3 space-y-2 shadow-sm hover:shadow-md transition-shadow`}
+   206→    >
+   207→      {/* Top row: priority + type badges + special indicators */}
+   208→      <div className="flex items-start gap-1.5 flex-wrap">
+   209→        {ticket.isCarryover && (
+   210→          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-orange-50 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700">
+   211→            <RotateCcw className="w-2.5 h-2.5 mr-0.5" />Carryover
+   212→          </Badge>
+   213→        )}
+   214→        {ticket.isChangeRequest && (
+   215→          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-700">
+   216→            [CR]
+   217→          </Badge>
+   218→        )}
+   219→        {ticket.type === 'technical_debt' && (
+   220→          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-slate-50 text-slate-600 border-slate-300 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-600">
+   221→            <FileText className="w-2.5 h-2.5 mr-0.5" />TD
+   222→          </Badge>
+   223→        )}
+   224→        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${priorityConfig.className}`}>
+   225→          {priorityConfig.label}
+   226→        </Badge>
+   227→        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${typeConfig.className}`}>
+   228→          <TypeIcon className="w-2.5 h-2.5 mr-0.5" />{typeConfig.label}
+   229→        </Badge>
+   230→        {/* SLA Breached badge */}
+   231→        {isSlaBreached && (
+   232→          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-red-50 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700">
+   233→            <AlertTriangle className="w-2.5 h-2.5 mr-0.5" />SLA Terlampaui
+   234→          </Badge>
+   235→        )}
+   236→      </div>
+   237→
+   238→      {/* Label badges */}
+   239→      {ticket.labels && ticket.labels.length > 0 && (
+   240→        <div className="flex items-center gap-1 flex-wrap">
+   241→          {ticket.labels.map(label => {
+   242→            const labelCfg = LABEL_CONFIG[label];
+   243→            return (
+   244→              <Badge key={label} variant="outline" className={`text-[9px] px-1 py-0 border ${labelCfg.className}`}>
+   245→                {labelCfg.label}
+   246→              </Badge>
+   247→            );
+   248→          })}
+   249→        </div>
+   250→      )}
+   251→
+   252→      {/* Title */}
+   253→      <p className="text-sm font-medium leading-tight text-foreground">{ticket.title}</p>
+   254→
+   255→      {/* Assignee + cycle time + reporter */}
+   256→      <div className="flex items-center justify-between gap-2">
+   257→        <div className="flex items-center gap-1.5 min-w-0">
+   258→          {isTodoUnassigned ? (
+   259→            <>
+   260→              <Badge variant="outline" className="text-[9px] px-1.5 py-0 border bg-teal-50 text-teal-700 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300 dark:border-teal-700">
+   261→                Tersedia
+   262→              </Badge>
+   263→            </>
+   264→          ) : (
+   265→            <>
+   266→              <Avatar className="w-5 h-5 shrink-0">
+   267→                <AvatarFallback className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+   268→                  {assigneeUser?.avatar || '?'}
+   269→                </AvatarFallback>
+   270→              </Avatar>
+   271→              <span className="text-xs text-muted-foreground truncate">{ticket.assigneeName}</span>
+   272→              <SubRoleBadge subRole={assigneeUser?.subRole} size="xs" />
+   273→            </>
+   274→          )}
+   275→        </div>
+   276→        {ticket.cycleTimeStart && ticket.cycleTimeHours != null && (
+   277→          <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 shrink-0">
+   278→            <Clock className="w-2.5 h-2.5" />
+   279→            {formatCycleTime(ticket.cycleTimeHours)}
+   280→          </span>
+   281→        )}
+   282→      </div>
+   283→
+   284→      {/* Reporter line */}
+   285→      {ticket.reporterName && (
+   286→        <div className="flex items-center gap-1">
+   287→          <span className="text-[10px] text-muted-foreground">by:</span>
+   288→          <span className="text-[10px] text-muted-foreground truncate">{ticket.reporterName}</span>
+   289→          <SubRoleBadge subRole={reporterUser?.subRole} size="xs" />
+   290→        </div>
+   291→      )}
+   292→
+   293→      {/* Blocked indicator */}
+   294→      {ticket.status === 'blocked' && (
+   295→        <div className="flex items-center gap-1 text-red-600 dark:text-red-400">
+   296→          <Ban className="w-3 h-3" />
+   297→          <span className="text-[10px] font-medium">Blocked</span>
+   298→        </div>
+   299→      )}
+   300→    </motion.div>
+   301→  );
+   302→}
+   303→
+   304→/** Board column for kanban-style view */
+   305→function BoardColumn({
+   306→  status,
+   307→  tickets,
+   308→  onTicketClick,
+   309→  wipLimit,
+   310→}: {
+   311→  status: TicketStatus;
+   312→  tickets: Ticket[];
+   313→  onTicketClick: (t: Ticket) => void;
+   314→  wipLimit?: number;
+   315→}) {
+   316→  const isWipExceeded = wipLimit != null && status === 'ready_for_qa' && tickets.length > wipLimit;
+   317→
+   318→  return (
+   319→    <div className={`flex flex-col rounded-xl ${COLUMN_COLORS[status]} border border-border/50 min-w-[260px] sm:min-w-[280px]`}>
+   320→      {/* Column header */}
+   321→      <div className="flex items-center justify-between px-3 py-2.5 border-b border-border/30">
+   322→        <div className="flex items-center gap-2">
+   323→          <span className={`text-sm font-semibold ${COLUMN_HEADER_COLORS[status]}`}>
+   324→            {COLUMN_LABELS[status]}
+   325→          </span>
+   326→          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
+   327→            {tickets.length}
+   328→          </Badge>
+   329→        </div>
+   330→        {wipLimit != null && status === 'ready_for_qa' && (
+   331→          <div className="flex items-center gap-1">
+   332→            <span className={`text-[10px] ${isWipExceeded ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>
+   333→              WIP: {tickets.length}/{wipLimit}
+   334→            </span>
+   335→            {isWipExceeded && <AlertTriangle className="w-3 h-3 text-red-500" />}
+   336→          </div>
+   337→        )}
+   338→      </div>
+   339→
+   340→      {/* Pull System Hint for To Do column */}
+   341→      {status === 'todo' && (
+   342→        <div className="mx-2 mt-2 px-2 py-1.5 rounded-md bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200/40 dark:border-teal-800/30 flex items-center gap-1.5">
+   343→          <Info className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+   344→          <span className="text-[9px] text-teal-700 dark:text-teal-300 leading-tight">Pull System: Tarik tiket untuk mulai mengerjakan</span>
+   345→        </div>
+   346→      )}
+   347→
+   348→      {/* Tickets */}
+   349→      <ScrollArea className="flex-1 p-2">
+   350→        <div className="space-y-2 min-h-[60px]">
+   351→          <AnimatePresence mode="popLayout">
+   352→            {tickets.map((ticket) => (
+   353→              <TicketCard
+   354→                key={ticket.id}
+   355→                ticket={ticket}
+   356→                onClick={() => onTicketClick(ticket)}
+   357→              />
+   358→            ))}
+   359→          </AnimatePresence>
+   360→          {tickets.length === 0 && (
+   361→            <div className="flex items-center justify-center h-14 text-xs text-muted-foreground opacity-60">
+   362→              No tickets
+   363→            </div>
+   364→          )}
+   365→        </div>
+   366→      </ScrollArea>
+   367→    </div>
+   368→  );
+   369→}
+   370→
+   371→/** Sprint info bar for Scrum projects */
+   372→function SprintInfoBar({ sprint, sprintCount, totalSprints }: { sprint: Sprint; sprintCount: number; totalSprints: number }) {
+   373→  const daysLeft = daysUntil(sprint.endDate);
+   374→  const totalDays = daysBetween(sprint.startDate, sprint.endDate);
+   375→  const elapsed = totalDays - Math.max(0, daysLeft);
+   376→  const pct = totalDays > 0 ? Math.min(100, Math.round((elapsed / totalDays) * 100)) : 0;
+   377→
+   378→  return (
+   379→    <div className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40 p-4 space-y-3">
+   380→      <div className="flex items-center justify-between flex-wrap gap-2">
+   381→        <div className="flex items-center gap-2">
+   382→          <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+   383→          <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+   384→            Sprint {sprint.number} of {totalSprints}
+   385→          </span>
+   386→          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700">
+   387→            {sprint.status === 'active' ? 'Active' : sprint.status === 'done' ? 'Done' : sprint.status === 'review' ? 'Review' : 'Planning'}
+   388→          </Badge>
+   389→          {sprint.carryoverCount > 0 && (
+   390→            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-orange-50 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700">
+   391→              {sprint.carryoverCount} carryover
+   392→            </Badge>
+   393→          )}
+   394→        </div>
+   395→        <div className="flex items-center gap-3 text-xs text-emerald-700 dark:text-emerald-300">
+   396→          <span className="flex items-center gap-1">
+   397→            <Calendar className="w-3 h-3" />
+   398→            {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}
+   399→          </span>
+   400→          <span className={`flex items-center gap-1 font-medium ${daysLeft < 3 ? 'text-red-600 dark:text-red-400' : ''}`}>
+   401→            <Clock className="w-3 h-3" />
+   402→            {daysLeft > 0 ? `${daysLeft} days left` : daysLeft === 0 ? 'Ends today' : 'Overdue'}
+   403→          </span>
+   404→        </div>
+   405→      </div>
+   406→      <div className="space-y-1">
+   407→        <div className="flex items-center justify-between text-xs text-muted-foreground">
+   408→          <span>Sprint Progress</span>
+   409→          <span>{pct}%</span>
+   410→        </div>
+   411→        <Progress value={pct} className="h-2" />
+   412→      </div>
+   413→    </div>
+   414→  );
+   415→}
+   416→
+   417→/** WIP Limit warning for Kanban */
+   418→function WipLimitWarning({ currentCount, wipLimit }: { currentCount: number; wipLimit: number }) {
+   419→  if (currentCount <= wipLimit) return null;
+   420→  return (
+   421→    <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 rounded-xl p-3 flex items-center gap-2">
+   422→      <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+   423→      <div className="text-xs text-red-700 dark:text-red-300">
+   424→        <span className="font-semibold">WIP Limit exceeded!</span>{' '}
+   425→        Ready for QA column has {currentCount} items (limit: {wipLimit}). Developers should help with Peer Testing or pick up Technical Debt items.
+   426→      </div>
+   427→    </div>
+   428→  );
+   429→}
+   430→
+   431→/** Ticket detail dialog */
+   432→function TicketDetailDialog({
+   433→  ticket,
+   434→  open,
+   435→  onOpenChange,
+   436→  currentUser,
+   437→}: {
+   438→  ticket: Ticket | null;
+   439→  open: boolean;
+   440→  onOpenChange: (open: boolean) => void;
+   441→  currentUser: UserType | null;
+   442→}) {
+   443→  if (!ticket) return null;
+   444→
+   445→  const priorityConfig = PRIORITY_CONFIG[ticket.priority];
+   446→  const typeConfig = TYPE_CONFIG[ticket.type];
+   447→  const TypeIcon = typeConfig.icon;
+   448→
+   449→  const isTeamLead = currentUser?.isTeamLead || currentUser?.role === 'hrd';
+   450→  const isAssignee = currentUser?.id === ticket.assigneeId;
+   451→  const isQA = currentUser?.position?.toLowerCase().includes('qa');
+   452→
+   453→  return (
+   454→    <Dialog open={open} onOpenChange={onOpenChange}>
+   455→      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+   456→        <DialogHeader>
+   457→          <DialogTitle className="text-lg leading-tight pr-6">{ticket.title}</DialogTitle>
+   458→          <DialogDescription className="text-sm">{ticket.description}</DialogDescription>
+   459→        </DialogHeader>
+   460→
+   461→        <div className="space-y-4 py-2">
+   462→          {/* Status & Priority & Type & Labels */}
+   463→          <div className="flex flex-wrap gap-2">
+   464→            <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${priorityConfig.className}`}>
+   465→              {priorityConfig.label}
+   466→            </Badge>
+   467→            <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${typeConfig.className}`}>
+   468→              <TypeIcon className="w-3 h-3 mr-1" />{typeConfig.label}
+   469→            </Badge>
+   470→            <Badge variant="outline" className="text-xs px-2 py-0.5 border bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/40 dark:text-slate-300 dark:border-slate-600">
+   471→              {COLUMN_LABELS[ticket.status]}
+   472→            </Badge>
+   473→            {ticket.isCarryover && (
+   474→              <Badge variant="outline" className="text-xs px-2 py-0.5 border bg-orange-50 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700">
+   475→                <RotateCcw className="w-3 h-3 mr-1" />Carryover
+   476→              </Badge>
+   477→            )}
+   478→            {ticket.isChangeRequest && (
+   479→              <Badge variant="outline" className="text-xs px-2 py-0.5 border bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-700">
+   480→                [CR]
+   481→              </Badge>
+   482→            )}
+   483→            {/* Labels */}
+   484→            {ticket.labels && ticket.labels.map(label => {
+   485→              const labelCfg = LABEL_CONFIG[label];
+   486→              return (
+   487→                <Badge key={label} variant="outline" className={`text-[10px] px-1.5 py-0.5 border ${labelCfg.className}`}>
+   488→                  {labelCfg.label}
+   489→                </Badge>
+   490→              );
+   491→            })}
+   492→            {/* SLA Breached */}
+   493→            {ticket.slaHours != null && ticket.cycleTimeHours != null && ticket.cycleTimeHours! > ticket.slaHours! && (
+   494→              <Badge variant="outline" className="text-xs px-2 py-0.5 border bg-red-50 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700">
+   495→                <AlertTriangle className="w-3 h-3 mr-1" />SLA Terlampaui
+   496→              </Badge>
+   497→            )}
+   498→          </div>
+   499→
+   500→          <Separator />
+   501→
+   502→          {/* Assignee & Reporter */}
+   503→          <div className="grid grid-cols-2 gap-4">
+   504→            <div className="space-y-1">
+   505→              <Label className="text-xs text-muted-foreground">Assignee</Label>
+   506→              <div className="flex items-center gap-2">
+   507→                <Avatar className="w-6 h-6">
+   508→                  <AvatarFallback className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+   509→                    {mockUsers.find(u => u.id === ticket.assigneeId)?.avatar || '?'}
+   510→                  </AvatarFallback>
+   511→                </Avatar>
+   512→                <span className="text-sm">{ticket.assigneeName || 'Unassigned'}</span>
+   513→                <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.assigneeId)?.subRole} size="sm" />
+   514→              </div>
+   515→            </div>
+   516→            {ticket.coAssigneeName ? (
+   517→              <div className="space-y-1">
+   518→                <Label className="text-xs text-muted-foreground">Co-Assignee</Label>
+   519→                <div className="flex items-center gap-2">
+   520→                  <Avatar className="w-6 h-6">
+   521→                    <AvatarFallback className="text-[10px] bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+   522→                      {mockUsers.find(u => u.id === ticket.coAssigneeId)?.avatar || '?'}
+   523→                    </AvatarFallback>
+   524→                  </Avatar>
+   525→                  <span className="text-sm">{ticket.coAssigneeName}</span>
+   526→                  <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.coAssigneeId)?.subRole} size="sm" />
+   527→                </div>
+   528→              </div>
+   529→            ) : ticket.reporterName ? (
+   530→              <div className="space-y-1">
+   531→                <Label className="text-xs text-muted-foreground">Dibuat oleh</Label>
+   532→                <div className="flex items-center gap-2">
+   533→                  <Avatar className="w-6 h-6">
+   534→                    <AvatarFallback className="text-[10px] bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+   535→                      {mockUsers.find(u => u.id === ticket.reporterId)?.avatar || '?'}
+   536→                    </AvatarFallback>
+   537→                  </Avatar>
+   538→                  <span className="text-sm">{ticket.reporterName}</span>
+   539→                  <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.reporterId)?.subRole} size="sm" />
+   540→                </div>
+   541→              </div>
+   542→            ) : null}
+   543→          </div>
+   544→
+   545→          {/* Reporter (when co-assignee is also present) */}
+   546→          {ticket.coAssigneeName && ticket.reporterName && (
+   547→            <div className="space-y-1">
+   548→              <Label className="text-xs text-muted-foreground">Dibuat oleh</Label>
+   549→              <div className="flex items-center gap-2">
+   550→                <Avatar className="w-6 h-6">
+   551→                  <AvatarFallback className="text-[10px] bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+   552→                    {mockUsers.find(u => u.id === ticket.reporterId)?.avatar || '?'}
+   553→                  </AvatarFallback>
+   554→                </Avatar>
+   555→                <span className="text-sm">{ticket.reporterName}</span>
+   556→                <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.reporterId)?.subRole} size="sm" />
+   557→              </div>
+   558→            </div>
+   559→          )}
+   560→
+   561→          <Separator />
+   562→
+   563→          {/* Staging URL */}
+   564→          {ticket.stagingUrl && (
+   565→            <div className="space-y-1">
+   566→              <Label className="text-xs text-muted-foreground">Staging URL</Label>
+   567→              <a
+   568→                href={ticket.stagingUrl}
+   569→                target="_blank"
+   570→                rel="noopener noreferrer"
+   571→                className="inline-flex items-center gap-1 text-sm text-emerald-600 dark:text-emerald-400 hover:underline"
+   572→              >
+   573→                {ticket.stagingUrl}
+   574→                <ExternalLink className="w-3 h-3" />
+   575→              </a>
+   576→            </div>
+   577→          )}
+   578→
+   579→          {/* QA Result */}
+   580→          {ticket.qaResult && (
+   581→            <div className="space-y-1">
+   582→              <Label className="text-xs text-muted-foreground">QA Result</Label>
+   583→              <div className="flex items-center gap-2">
+   584→                {ticket.qaResult === 'approved' ? (
+   585→                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+   586→                    <CheckCircle className="w-3 h-3 mr-1" />Approved
+   587→                  </Badge>
+   588→                ) : ticket.qaResult === 'rejected' ? (
+   589→                  <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
+   590→                    <XCircle className="w-3 h-3 mr-1" />Rejected
+   591→                  </Badge>
+   592→                ) : (
+   593→                  <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+   594→                    <Clock className="w-3 h-3 mr-1" />Pending
+   595→                  </Badge>
+   596→                )}
+   597→                {ticket.testPassRate != null && (
+   598→                  <span className="text-xs text-muted-foreground">
+   599→                    Pass rate: {ticket.testPassRate}%
+   600→                  </span>
+   601→                )}
+   602→              </div>
+   603→            </div>
+   604→          )}
+   605→
+   606→          {/* Cycle Time & SLA */}
+   607→          {(ticket.cycleTimeHours != null || ticket.slaHours != null) && (
+   608→            <div className="space-y-1">
+   609→              {ticket.cycleTimeHours != null && (
+   610→                <div className="flex items-center gap-2">
+   611→                  <Label className="text-xs text-muted-foreground shrink-0">Cycle Time</Label>
+   612→                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+   613→                  <span className="text-sm font-medium">{formatCycleTime(ticket.cycleTimeHours)}</span>
+   614→                  {ticket.cycleTimeStart && (
+   615→                    <span className="text-xs text-muted-foreground">
+   616→                      (started {formatDate(ticket.cycleTimeStart)})
+   617→                    </span>
+   618→                  )}
+   619→                </div>
+   620→              )}
+   621→              {ticket.slaHours != null && (
+   622→                <div className="flex items-center gap-2">
+   623→                  <Label className="text-xs text-muted-foreground shrink-0">SLA</Label>
+   624→                  <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+   625→                  <span className="text-sm font-medium">{ticket.slaHours}h</span>
+   626→                  {ticket.cycleTimeHours != null && (
+   627→                    <span className={`text-xs ${ticket.cycleTimeHours > ticket.slaHours! ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>
+   628→                      {ticket.cycleTimeHours > ticket.slaHours! ? 'Terlampaui!' : `${ticket.slaHours! - ticket.cycleTimeHours}h tersisa`}
+   629→                    </span>
+   630→                  )}
+   631→                </div>
+   632→              )}
+   633→            </div>
+   634→          )}
+   635→
+   636→          <Separator />
+   637→
+   638→          {/* Action buttons based on role */}
+   639→          <div className="space-y-2">
+   640→            <Label className="text-xs text-muted-foreground">Actions</Label>
+   641→            <div className="flex flex-wrap gap-2">
+   642→              {isTeamLead && (
+   643→                <>
+   644→                  <Button variant="outline" size="sm" className="text-xs h-7 border-violet-200 text-violet-700 dark:border-violet-800 dark:text-violet-300">
+   645→                    <GitPullRequest className="w-3 h-3 mr-1" />Add Change Request
+   646→                  </Button>
+   647→                  <Button variant="outline" size="sm" className="text-xs h-7 border-teal-200 text-teal-700 dark:border-teal-800 dark:text-teal-300">
+   648→                    <Users className="w-3 h-3 mr-1" />Assign Co-Assignee
+   649→                  </Button>
+   650→                  <Button variant="outline" size="sm" className="text-xs h-7 border-amber-200 text-amber-700 dark:border-amber-800 dark:text-amber-300">
+   651→                    <Shield className="w-3 h-3 mr-1" />Force Reassign
+   652→                  </Button>
+   653→                </>
+   654→              )}
+   655→              {isAssignee && (
+   656→                <>
+   657→                  <Button variant="outline" size="sm" className="text-xs h-7 border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300">
+   658→                    <ArrowRight className="w-3 h-3 mr-1" />Move Status
+   659→                  </Button>
+   660→                  <Button variant="outline" size="sm" className="text-xs h-7 border-sky-200 text-sky-700 dark:border-sky-800 dark:text-sky-300">
+   661→                    <ExternalLink className="w-3 h-3 mr-1" />Attach Staging URL
+   662→                  </Button>
+   663→                </>
+   664→              )}
+   665→              {isQA && (
+   666→                <>
+   667→                  <Button variant="outline" size="sm" className="text-xs h-7 border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300">
+   668→                    <CheckCircle className="w-3 h-3 mr-1" />Approve
+   669→                  </Button>
+   670→                  <Button variant="outline" size="sm" className="text-xs h-7 border-red-200 text-red-700 dark:border-red-800 dark:text-red-300">
+   671→                    <XCircle className="w-3 h-3 mr-1" />Reject
+   672→                  </Button>
+   673→                  <Button variant="outline" size="sm" className="text-xs h-7 border-sky-200 text-sky-700 dark:border-sky-800 dark:text-sky-300">
+   674→                    <FileText className="w-3 h-3 mr-1" />Attach QA Report
+   675→                  </Button>
+   676→                </>
+   677→              )}
+   678→              {!isTeamLead && !isAssignee && !isQA && (
+   679→                <span className="text-xs text-muted-foreground">No actions available for your role</span>
+   680→              )}
+   681→            </div>
+   682→          </div>
+   683→        </div>
+   684→
+   685→        <DialogFooter>
+   686→          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Close</Button>
+   687→        </DialogFooter>
+   688→      </DialogContent>
+   689→    </Dialog>
+   690→  );
+   691→}
+   692→
+   693→/** SDLC Methodology Selector with recommendation */
+   694→function MethodologySelector({
+   695→  deadline,
+   696→  methodology,
+   697→  onMethodologyChange,
+   698→}: {
+   699→  deadline: string;
+   700→  methodology: SDLCMethodology | '';
+   701→  onMethodologyChange: (m: SDLCMethodology) => void;
+   702→}) {
+   703→  const recommendation = useMemo(() => {
+   704→    if (!deadline) return null;
+   705→    const days = daysUntil(deadline);
+   706→    if (days > 30) return 'scrum' as const;
+   707→    if (days <= 28) return 'kanban' as const;
+   708→    return null;
+   709→  }, [deadline]);
+   710→
+   711→  return (
+   712→    <div className="space-y-3">
+   713→      <Label className="text-sm font-medium">Methodology</Label>
+   714→
+   715→      {deadline && recommendation && (
+   716→        <div className={`flex items-center gap-2 p-2.5 rounded-lg text-xs border ${
+   717→          recommendation === 'scrum'
+   718→            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/30 dark:border-emerald-800/50 dark:text-emerald-300'
+   719→            : 'bg-teal-50 border-teal-200 text-teal-700 dark:bg-teal-950/30 dark:border-teal-800/50 dark:text-teal-300'
+   720→        }`}>
+   721→          <Zap className="w-3.5 h-3.5 shrink-0" />
+   722→          <span>
+   723→            System recommendation: <strong>{recommendation === 'scrum' ? 'Scrum' : 'Kanban'}</strong>
+   724→            {' '}({recommendation === 'scrum' ? 'deadline > 1 month' : 'deadline < 3-4 weeks'})
+   725→          </span>
+   726→        </div>
+   727→      )}
+   728→
+   729→      <div className="grid grid-cols-2 gap-3">
+   730→        <button
+   731→          type="button"
+   732→          onClick={() => onMethodologyChange('scrum')}
+   733→          className={`relative p-3 rounded-lg border-2 text-left transition-all ${
+   734→            methodology === 'scrum'
+   735→              ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 shadow-sm'
+   736→              : 'border-border hover:border-emerald-300 dark:hover:border-emerald-700'
+   737→          }`}
+   738→        >
+   739→          {recommendation === 'scrum' && (
+   740→            <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
+   741→              <CheckCircle className="w-3 h-3 text-white" />
+   742→            </div>
+   743→          )}
+   744→          <div className="flex items-center gap-2 mb-1">
+   745→            <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+   746→            <span className="font-semibold text-sm">Scrum</span>
+   747→          </div>
+   748→          <p className="text-[11px] text-muted-foreground leading-tight">
+   749→            Sprint-based, best for projects &gt;1 month with clear milestones
+   750→          </p>
+   751→        </button>
+   752→        <button
+   753→          type="button"
+   754→          onClick={() => onMethodologyChange('kanban')}
+   755→          className={`relative p-3 rounded-lg border-2 text-left transition-all ${
+   756→            methodology === 'kanban'
+   757→              ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/30 shadow-sm'
+   758→              : 'border-border hover:border-teal-300 dark:hover:border-teal-700'
+   759→          }`}
+   760→        >
+   761→          {recommendation === 'kanban' && (
+   762→            <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-teal-500 flex items-center justify-center">
+   763→              <CheckCircle className="w-3 h-3 text-white" />
+   764→            </div>
+   765→          )}
+   766→          <div className="flex items-center gap-2 mb-1">
+   767→            <LayoutGrid className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+   768→            <span className="font-semibold text-sm">Kanban</span>
+   769→          </div>
+   770→          <p className="text-[11px] text-muted-foreground leading-tight">
+   771→            Continuous flow, best for shorter timelines &lt;3-4 weeks
+   772→          </p>
+   773→        </button>
+   774→      </div>
+   775→    </div>
+   776→  );
+   777→}
+   778→
+   779→/** Project creation dialog */
+   780→function ProjectCreationDialog({
+   781→  open,
+   782→  onOpenChange,
+   783→  currentUser,
+   784→}: {
+   785→  open: boolean;
+   786→  onOpenChange: (open: boolean) => void;
+   787→  currentUser: UserType | null;
+   788→}) {
+   789→  const [name, setName] = useState('');
+   790→  const [description, setDescription] = useState('');
+   791→  const [deadline, setDeadline] = useState('');
+   792→  const [methodology, setMethodology] = useState<SDLCMethodology | ''>('');
+   793→  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+   794→  const [teamLeadId, setTeamLeadId] = useState('');
+   795→
+   796→  const isHRD = currentUser?.role === 'hrd';
+   797→  const karyawanUsers = mockUsers.filter(u => u.role === 'karyawan');
+   798→
+   799→  const toggleMember = (id: string) => {
+   800→    setSelectedMembers(prev =>
+   801→      prev.includes(id) ? prev.filter(m => m !== id) : [...prev, id]
+   802→    );
+   803→  };
+   804→
+   805→  const handleCreate = () => {
+   806→    // In a real app, this would create the project
+   807→    onOpenChange(false);
+   808→    setName('');
+   809→    setDescription('');
+   810→    setDeadline('');
+   811→    setMethodology('');
+   812→    setSelectedMembers([]);
+   813→    setTeamLeadId('');
+   814→  };
+   815→
+   816→  return (
+   817→    <Dialog open={open} onOpenChange={onOpenChange}>
+   818→      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+   819→        <DialogHeader>
+   820→          <DialogTitle className="flex items-center gap-2">
+   821→            <FolderKanban className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+   822→            Create New Project
+   823→          </DialogTitle>
+   824→          <DialogDescription>Set up a new project with SDLC methodology selection</DialogDescription>
+   825→        </DialogHeader>
+   826→
+   827→        <div className="space-y-4 py-2">
+   828→          {/* Project Name */}
+   829→          <div className="space-y-1.5">
+   830→            <Label htmlFor="proj-name" className="text-sm font-medium">Project Name</Label>
+   831→            <Input
+   832→              id="proj-name"
+   833→              placeholder="Enter project name"
+   834→              value={name}
+   835→              onChange={e => setName(e.target.value)}
+   836→            />
+   837→          </div>
+   838→
+   839→          {/* Description */}
+   840→          <div className="space-y-1.5">
+   841→            <Label htmlFor="proj-desc" className="text-sm font-medium">Description</Label>
+   842→            <Input
+   843→              id="proj-desc"
+   844→              placeholder="Brief project description"
+   845→              value={description}
+   846→              onChange={e => setDescription(e.target.value)}
+   847→            />
+   848→          </div>
+   849→
+   850→          {/* Deadline */}
+   851→          <div className="space-y-1.5">
+   852→            <Label htmlFor="proj-deadline" className="text-sm font-medium">Deadline</Label>
+   853→            <Input
+   854→              id="proj-deadline"
+   855→              type="date"
+   856→              value={deadline}
+   857→              onChange={e => setDeadline(e.target.value)}
+   858→            />
+   859→          </div>
+   860→
+   861→          {/* Methodology Selector */}
+   862→          <MethodologySelector
+   863→            deadline={deadline}
+   864→            methodology={methodology}
+   865→            onMethodologyChange={setMethodology}
+   866→          />
+   867→
+   868→          <Separator />
+   869→
+   870→          {/* Team Members */}
+   871→          <div className="space-y-2">
+   872→            <Label className="text-sm font-medium">Team Members</Label>
+   873→            <div className="max-h-40 overflow-y-auto rounded-lg border border-border/60 p-2 space-y-1">
+   874→              {karyawanUsers.map(user => (
+   875→                <label
+   876→                  key={user.id}
+   877→                  className="flex items-center gap-2 p-1.5 rounded-md hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 cursor-pointer"
+   878→                >
+   879→                  <input
+   880→                    type="checkbox"
+   881→                    checked={selectedMembers.includes(user.id)}
+   882→                    onChange={() => toggleMember(user.id)}
+   883→                    className="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500"
+   884→                  />
+   885→                  <Avatar className="w-5 h-5">
+   886→                    <AvatarFallback className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+   887→                      {user.avatar}
+   888→                    </AvatarFallback>
+   889→                  </Avatar>
+   890→                  <span className="text-sm">{user.name}</span>
+   891→                  <span className="text-xs text-muted-foreground ml-auto">{user.position}</span>
+   892→                </label>
+   893→              ))}
+   894→            </div>
+   895→          </div>
+   896→
+   897→          {/* Team Lead (HRD only) */}
+   898→          {isHRD && (
+   899→            <div className="space-y-1.5">
+   900→              <Label className="text-sm font-medium">Team Lead</Label>
+   901→              <Select value={teamLeadId} onValueChange={setTeamLeadId}>
+   902→                <SelectTrigger>
+   903→                  <SelectValue placeholder="Select team lead" />
+   904→                </SelectTrigger>
+   905→                <SelectContent>
+   906→                  {karyawanUsers.map(user => (
+   907→                    <SelectItem key={user.id} value={user.id}>
+   908→                      <div className="flex items-center gap-2">
+   909→                        <span>{user.name}</span>
+   910→                        <span className="text-xs text-muted-foreground">({user.position})</span>
+   911→                      </div>
+   912→                    </SelectItem>
+   913→                  ))}
+   914→                </SelectContent>
+   915→              </Select>
+   916→            </div>
+   917→          )}
+   918→        </div>
+   919→
+   920→        <DialogFooter>
+   921→          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+   922→          <Button
+   923→            onClick={handleCreate}
+   924→            disabled={!name || !deadline || !methodology}
+   925→            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   926→          >
+   927→            <Plus className="w-4 h-4 mr-1" />Create Project
+   928→          </Button>
+   929→        </DialogFooter>
+   930→      </DialogContent>
+   931→    </Dialog>
+   932→  );
+   933→}
+   934→
+   935→/** Ticket creation dialog with label selection */
+   936→function TicketCreationDialog({
+   937→  open,
+   938→  onOpenChange,
+   939→  project,
+   940→}: {
+   941→  open: boolean;
+   942→  onOpenChange: (open: boolean) => void;
+   943→  project: Project;
+   944→}) {
+   945→  const [title, setTitle] = useState('');
+   946→  const [description, setDescription] = useState('');
+   947→  const [priority, setPriority] = useState<TicketPriority>('medium');
+   948→  const [type, setType] = useState<TicketType>('feature');
+   949→  const [selectedLabels, setSelectedLabels] = useState<TicketLabel[]>([]);
+   950→
+   951→  const toggleLabel = (label: TicketLabel) => {
+   952→    setSelectedLabels(prev =>
+   953→      prev.includes(label) ? prev.filter(l => l !== label) : [...prev, label]
+   954→    );
+   955→  };
+   956→
+   957→  const handleCreate = () => {
+   958→    onOpenChange(false);
+   959→    setTitle('');
+   960→    setDescription('');
+   961→    setPriority('medium');
+   962→    setType('feature');
+   963→    setSelectedLabels([]);
+   964→  };
+   965→
+   966→  return (
+   967→    <Dialog open={open} onOpenChange={onOpenChange}>
+   968→      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+   969→        <DialogHeader>
+   970→          <DialogTitle className="flex items-center gap-2">
+   971→            <Plus className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+   972→            Create Ticket
+   973→          </DialogTitle>
+   974→          <DialogDescription>Add a new ticket to {project.name}</DialogDescription>
+   975→        </DialogHeader>
+   976→
+   977→        <div className="space-y-4 py-2">
+   978→          {/* Title */}
+   979→          <div className="space-y-1.5">
+   980→            <Label htmlFor="ticket-title" className="text-sm font-medium">Title</Label>
+   981→            <Input
+   982→              id="ticket-title"
+   983→              placeholder="Enter ticket title"
+   984→              value={title}
+   985→              onChange={e => setTitle(e.target.value)}
+   986→            />
+   987→          </div>
+   988→
+   989→          {/* Description */}
+   990→          <div className="space-y-1.5">
+   991→            <Label htmlFor="ticket-desc" className="text-sm font-medium">Description</Label>
+   992→            <Input
+   993→              id="ticket-desc"
+   994→              placeholder="Brief description"
+   995→              value={description}
+   996→              onChange={e => setDescription(e.target.value)}
+   997→            />
+   998→          </div>
+   999→
+  1000→          {/* Priority */}
+  1001→          <div className="space-y-1.5">
+  1002→            <Label className="text-sm font-medium">Priority</Label>
+  1003→            <Select value={priority} onValueChange={v => setPriority(v as TicketPriority)}>
+  1004→              <SelectTrigger>
+  1005→                <SelectValue />
+  1006→              </SelectTrigger>
+  1007→              <SelectContent>
+  1008→                <SelectItem value="low">Low</SelectItem>
+  1009→                <SelectItem value="medium">Medium</SelectItem>
+  1010→                <SelectItem value="high">High</SelectItem>
+  1011→                <SelectItem value="critical">Critical</SelectItem>
+  1012→              </SelectContent>
+  1013→            </Select>
+  1014→          </div>
+  1015→
+  1016→          {/* Type */}
+  1017→          <div className="space-y-1.5">
+  1018→            <Label className="text-sm font-medium">Type</Label>
+  1019→            <Select value={type} onValueChange={v => setType(v as TicketType)}>
+  1020→              <SelectTrigger>
+  1021→                <SelectValue />
+  1022→              </SelectTrigger>
+  1023→              <SelectContent>
+  1024→                <SelectItem value="feature">Feature</SelectItem>
+  1025→                <SelectItem value="bug">Bug</SelectItem>
+  1026→                <SelectItem value="technical_debt">Technical Debt</SelectItem>
+  1027→                <SelectItem value="change_request">Change Request</SelectItem>
+  1028→              </SelectContent>
+  1029→            </Select>
+  1030→          </div>
+  1031→
+  1032→          <Separator />
+  1033→
+  1034→          {/* Labels (checkboxes) */}
+  1035→          <div className="space-y-2">
+  1036→            <Label className="text-sm font-medium">Labels</Label>
+  1037→            <div className="flex flex-wrap gap-2">
+  1038→              {ALL_LABELS.map(label => {
+  1039→                const labelCfg = LABEL_CONFIG[label];
+  1040→                const isSelected = selectedLabels.includes(label);
+  1041→                return (
+  1042→                  <label
+  1043→                    key={label}
+  1044→                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-all text-sm ${
+  1045→                      isSelected
+  1046→                        ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20'
+  1047→                        : 'border-border/60 hover:border-emerald-300 dark:hover:border-emerald-700'
+  1048→                    }`}
+  1049→                  >
+  1050→                    <Checkbox
+  1051→                      checked={isSelected}
+  1052→                      onCheckedChange={() => toggleLabel(label)}
+  1053→                      className="border-emerald-300 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
+  1054→                    />
+  1055→                    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${labelCfg.className}`}>
+  1056→                      {labelCfg.label}
+  1057→                    </Badge>
+  1058→                  </label>
+  1059→                );
+  1060→              })}
+  1061→            </div>
+  1062→          </div>
+  1063→        </div>
+  1064→
+  1065→        <DialogFooter>
+  1066→          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+  1067→          <Button
+  1068→            onClick={handleCreate}
+  1069→            disabled={!title}
+  1070→            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+  1071→          >
+  1072→            <Plus className="w-4 h-4 mr-1" />Create Ticket
+  1073→          </Button>
+  1074→        </DialogFooter>
+  1075→      </DialogContent>
+  1076→    </Dialog>
+  1077→  );
+  1078→}
+  1079→
+  1080→// ============================================================
+  1081→// Board View (Scrum or Kanban)
+  1082→// ============================================================
+  1083→
+  1084→function BoardView({
+  1085→  project,
+  1086→  onBack,
+  1087→}: {
+  1088→  project: Project;
+  1089→  onBack: () => void;
+  1090→}) {
+  1091→  const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
+  1092→  const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
+  1093→  const [createTicketOpen, setCreateTicketOpen] = useState(false);
+  1094→  const currentUser = useAppStore(s => s.currentUser);
+  1095→
+  1096→  // Get sprints for this project
+  1097→  const sprints = useMemo(() =>
+  1098→    mockSprints.filter(s => s.projectId === project.id),
+  1099→    [project.id]
+  1100→  );
+  1101→
+  1102→  // Get tickets for this project
+  1103→  const projectTickets = useMemo(() =>
+  1104→    mockTickets.filter(t => t.projectId === project.id),
+  1105→    [project.id]
+  1106→  );
+  1107→
+  1108→  // For Scrum: get active sprint tickets; For Kanban: get all project tickets
+  1109→  const activeSprint = useMemo(() =>
+  1110→    sprints.find(s => s.status === 'active'),
+  1111→    [sprints]
+  1112→  );
+  1113→
+  1114→  const boardTickets = useMemo(() => {
+  1115→    if (project.methodology === 'scrum') {
+  1116→      if (!activeSprint) return projectTickets.filter(t => !t.sprintId);
+  1117→      return projectTickets.filter(t => t.sprintId === activeSprint.id || !t.sprintId);
+  1118→    }
+  1119→    return projectTickets;
+  1120→  }, [project.methodology, projectTickets, activeSprint]);
+  1121→
+  1122→  // Calculate sprint completion
+  1123→  const sprintCompletion = useMemo(() => {
+  1124→    if (project.methodology !== 'scrum' || !activeSprint) return null;
+  1125→    const sprintTickets = projectTickets.filter(t => t.sprintId === activeSprint.id);
+  1126→    if (sprintTickets.length === 0) return 0;
+  1127→    const done = sprintTickets.filter(t => t.status === 'done').length;
+  1128→    return Math.round((done / sprintTickets.length) * 100);
+  1129→  }, [project.methodology, projectTickets, activeSprint]);
+  1130→
+  1131→  // WIP limit check for Kanban
+  1132→  const readyForQaCount = useMemo(() =>
+  1133→    boardTickets.filter(t => t.status === 'ready_for_qa').length,
+  1134→    [boardTickets]
+  1135→  );
+  1136→
+  1137→  const handleTicketClick = (ticket: Ticket) => {
+  1138→    setSelectedTicket(ticket);
+  1139→    setTicketDialogOpen(true);
+  1140→  };
+  1141→
+  1142→  return (
+  1143→    <div className="space-y-4">
+  1144→      {/* Back button + project header */}
+  1145→      <div className="flex items-center gap-3">
+  1146→        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1 text-emerald-600 dark:text-emerald-400">
+  1147→          <ChevronLeft className="w-4 h-4" />Back
+  1148→        </Button>
+  1149→        <div className="flex-1">
+  1150→          <h2 className="text-lg font-bold text-foreground">{project.name}</h2>
+  1151→          <p className="text-xs text-muted-foreground">{project.description}</p>
+  1152→        </div>
+  1153→        <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${METHODOLOGY_CONFIG[project.methodology].className}`}>
+  1154→          {METHODOLOGY_CONFIG[project.methodology].label}
+  1155→        </Badge>
+  1156→        <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${STATUS_CONFIG[project.status].className}`}>
+  1157→          {STATUS_CONFIG[project.status].label}
+  1158→        </Badge>
+  1159→        <Button
+  1160→          size="sm"
+  1161→          onClick={() => setCreateTicketOpen(true)}
+  1162→          className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+  1163→        >
+  1164→          <Plus className="w-3.5 h-3.5" />Ticket
+  1165→        </Button>
+  1166→      </div>
+  1167→
+  1168→      {/* Sprint info bar (Scrum only) */}
+  1169→      {project.methodology === 'scrum' && activeSprint && (
+  1170→        <SprintInfoBar
+  1171→          sprint={activeSprint}
+  1172→          sprintCount={activeSprint.number}
+  1173→          totalSprints={project.sprintCount || activeSprint.number}
+  1174→        />
+  1175→      )}
+  1176→
+  1177→      {/* Sprint completion (Scrum only) */}
+  1178→      {project.methodology === 'scrum' && sprintCompletion != null && (
+  1179→        <div className="flex items-center gap-3 bg-white dark:bg-gray-900 rounded-lg border border-border/60 p-3">
+  1180→          <span className="text-xs font-medium text-muted-foreground">Sprint Completion</span>
+  1181→          <Progress value={sprintCompletion} className="flex-1 h-2.5" />
+  1182→          <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{sprintCompletion}%</span>
+  1183→        </div>
+  1184→      )}
+  1185→
+  1186→      {/* WIP Limit warning (Kanban only) */}
+  1187→      {project.methodology === 'kanban' && project.wipLimit != null && (
+  1188→        <WipLimitWarning currentCount={readyForQaCount} wipLimit={project.wipLimit} />
+  1189→      )}
+  1190→
+  1191→      {/* KPI Weights Section */}
+  1192→      <div className="bg-white dark:bg-gray-900 rounded-lg border border-border/60 p-3 space-y-3">
+  1193→        <div className="flex items-center justify-between gap-2">
+  1194→          <div className="flex items-center gap-2">
+  1195→            <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+  1196→            <span className="text-sm font-medium">KPI Weights</span>
+  1197→          </div>
+  1198→          <div className="flex items-center gap-2">
+  1199→            {project.kpiWeightsLocked ? (
+  1200→              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700">
+  1201→                <Lock className="w-2.5 h-2.5 mr-0.5" />Bobot Dikunci
+  1202→              </Badge>
+  1203→            ) : (
+  1204→              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700">
+  1205→                <Unlock className="w-2.5 h-2.5 mr-0.5" />Bobot Belum Dikunci
+  1206→              </Badge>
+  1207→            )}
+  1208→            {project.bonusCap > 0 && (
+  1209→              <span className="text-[10px] text-muted-foreground">Cap: {project.bonusCap} pts</span>
+  1210→            )}
+  1211→          </div>
+  1212→        </div>
+  1213→        <div className="grid grid-cols-3 gap-3">
+  1214→          <div className="space-y-1.5">
+  1215→            <div className="flex items-center justify-between text-xs">
+  1216→              <span className="text-muted-foreground">Quality</span>
+  1217→              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{Math.round(project.kpiWeights.quality * 100)}%</span>
+  1218→            </div>
+  1219→            <Progress value={project.kpiWeights.quality * 100} className="h-2" />
+  1220→          </div>
+  1221→          <div className="space-y-1.5">
+  1222→            <div className="flex items-center justify-between text-xs">
+  1223→              <span className="text-muted-foreground">Speed</span>
+  1224→              <span className="font-semibold text-teal-600 dark:text-teal-400">{Math.round(project.kpiWeights.speed * 100)}%</span>
+  1225→            </div>
+  1226→            <Progress value={project.kpiWeights.speed * 100} className="h-2" />
+  1227→          </div>
+  1228→          <div className="space-y-1.5">
+  1229→            <div className="flex items-center justify-between text-xs">
+  1230→              <span className="text-muted-foreground">Discipline</span>
+  1231→              <span className="font-semibold text-amber-600 dark:text-amber-400">{Math.round(project.kpiWeights.discipline * 100)}%</span>
+  1232→            </div>
+  1233→            <Progress value={project.kpiWeights.discipline * 100} className="h-2" />
+  1234→          </div>
+  1235→        </div>
+  1236→      </div>
+  1237→
+  1238→      {/* Board columns */}
+  1239→      <ScrollArea className="w-full">
+  1240→        <div className="flex gap-3 pb-4 min-w-fit">
+  1241→          {COLUMN_ORDER.map(status => (
+  1242→            <BoardColumn
+  1243→              key={status}
+  1244→              status={status}
+  1245→              tickets={boardTickets.filter(t => t.status === status)}
+  1246→              onTicketClick={handleTicketClick}
+  1247→              wipLimit={project.methodology === 'kanban' ? project.wipLimit : undefined}
+  1248→            />
+  1249→          ))}
+  1250→        </div>
+  1251→      </ScrollArea>
+  1252→
+  1253→      {/* Team members bar */}
+  1254→      <div className="bg-white dark:bg-gray-900 rounded-lg border border-border/60 p-3">
+  1255→        <div className="flex items-center gap-2 mb-2">
+  1256→          <Users className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+  1257→          <span className="text-sm font-medium">Team Members</span>
+  1258→          <Badge variant="secondary" className="text-[10px]">{project.memberIds.length}</Badge>
+  1259→        </div>
+  1260→        <div className="flex items-center gap-2 flex-wrap">
+  1261→          {project.memberIds.map(memberId => {
+  1262→            const member = mockUsers.find(u => u.id === memberId);
+  1263→            if (!member) return null;
+  1264→            const isLead = memberId === project.teamLeadId;
+  1265→            return (
+  1266→              <div key={memberId} className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/30 dark:border-emerald-800/30">
+  1267→                <Avatar className="w-5 h-5">
+  1268→                  <AvatarFallback className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+  1269→                    {member.avatar}
+  1270→                  </AvatarFallback>
+  1271→                </Avatar>
+  1272→                <span className="text-xs font-medium">{member.name}</span>
+  1273→                {isLead && (
+  1274→                  <Badge className="text-[9px] px-1 py-0 h-4 bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+  1275→                    Lead
+  1276→                  </Badge>
+  1277→                )}
+  1278→              </div>
+  1279→            );
+  1280→          })}
+  1281→        </div>
+  1282→      </div>
+  1283→
+  1284→      {/* Ticket Detail Dialog */}
+  1285→      <TicketDetailDialog
+  1286→        ticket={selectedTicket}
+  1287→        open={ticketDialogOpen}
+  1288→        onOpenChange={setTicketDialogOpen}
+  1289→        currentUser={currentUser}
+  1290→      />
+  1291→
+  1292→      {/* Ticket Creation Dialog */}
+  1293→      <TicketCreationDialog
+  1294→        open={createTicketOpen}
+  1295→        onOpenChange={setCreateTicketOpen}
+  1296→        project={project}
+  1297→      />
+  1298→    </div>
+  1299→  );
+  1300→}
+  1301→
+  1302→// ============================================================
+  1303→// Project List View
+  1304→// ============================================================
+  1305→
+  1306→function ProjectListView({
+  1307→  onSelectProject,
+  1308→  onCreateProject,
+  1309→}: {
+  1310→  onSelectProject: (p: Project) => void;
+  1311→  onCreateProject: () => void;
+  1312→}) {
+  1313→  const [filterMethod, setFilterMethod] = useState<'all' | SDLCMethodology>('all');
+  1314→  const [filterStatus, setFilterStatus] = useState<'all' | ProjectStatus>('all');
+  1315→  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  1316→
+  1317→  const currentUser = useAppStore(s => s.currentUser);
+  1318→  const canCreate = currentUser?.role === 'hrd' || currentUser?.isTeamLead;
+  1319→
+  1320→  const filteredProjects = useMemo(() => {
+  1321→    let projects = [...mockProjects];
+  1322→    if (filterMethod !== 'all') {
+  1323→      projects = projects.filter(p => p.methodology === filterMethod);
+  1324→    }
+  1325→    if (filterStatus !== 'all') {
+  1326→      projects = projects.filter(p => p.status === filterStatus);
+  1327→    }
+  1328→    return projects;
+  1329→  }, [filterMethod, filterStatus]);
+  1330→
+  1331→  return (
+  1332→    <div className="space-y-4">
+  1333→      {/* Header */}
+  1334→      <div className="flex items-center justify-between flex-wrap gap-3">
+  1335→        <div>
+  1336→          <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
+  1337→            <FolderKanban className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+  1338→            Projects
+  1339→          </h2>
+  1340→          <p className="text-sm text-muted-foreground mt-0.5">
+  1341→            {mockProjects.length} projects • {mockProjects.filter(p => p.status === 'active').length} active
+  1342→          </p>
+  1343→        </div>
+  1344→        <div className="flex items-center gap-2">
+  1345→          {/* View mode toggle */}
+  1346→          <div className="flex items-center border border-border rounded-md overflow-hidden">
+  1347→            <Button
+  1348→              variant={viewMode === 'grid' ? 'default' : 'ghost'}
+  1349→              size="sm"
+  1350→              className={`h-8 px-2 rounded-none ${viewMode === 'grid' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+  1351→              onClick={() => setViewMode('grid')}
+  1352→            >
+  1353→              <LayoutGrid className="w-3.5 h-3.5" />
+  1354→            </Button>
+  1355→            <Button
+  1356→              variant={viewMode === 'list' ? 'default' : 'ghost'}
+  1357→              size="sm"
+  1358→              className={`h-8 px-2 rounded-none ${viewMode === 'list' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
+  1359→              onClick={() => setViewMode('list')}
+  1360→            >
+  1361→              <List className="w-3.5 h-3.5" />
+  1362→            </Button>
+  1363→          </div>
+  1364→
+  1365→          {canCreate && (
+  1366→            <Button
+  1367→              onClick={onCreateProject}
+  1368→              size="sm"
+  1369→              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+  1370→            >
+  1371→              <Plus className="w-4 h-4" />New Project
+  1372→            </Button>
+  1373→          )}
+  1374→        </div>
+  1375→      </div>
+  1376→
+  1377→      {/* Filters */}
+  1378→      <div className="flex items-center gap-2 flex-wrap">
+  1379→        <Select value={filterMethod} onValueChange={v => setFilterMethod(v as 'all' | SDLCMethodology)}>
+  1380→          <SelectTrigger className="w-[130px] h-8 text-xs">
+  1381→            <SelectValue placeholder="Methodology" />
+  1382→          </SelectTrigger>
+  1383→          <SelectContent>
+  1384→            <SelectItem value="all">All Methods</SelectItem>
+  1385→            <SelectItem value="scrum">Scrum</SelectItem>
+  1386→            <SelectItem value="kanban">Kanban</SelectItem>
+  1387→          </SelectContent>
+  1388→        </Select>
+  1389→
+  1390→        <Select value={filterStatus} onValueChange={v => setFilterStatus(v as 'all' | ProjectStatus)}>
+  1391→          <SelectTrigger className="w-[130px] h-8 text-xs">
+  1392→            <SelectValue placeholder="Status" />
+  1393→          </SelectTrigger>
+  1394→          <SelectContent>
+  1395→            <SelectItem value="all">All Status</SelectItem>
+  1396→            <SelectItem value="planning">Planning</SelectItem>
+  1397→            <SelectItem value="active">Active</SelectItem>
+  1398→            <SelectItem value="done">Done</SelectItem>
+  1399→            <SelectItem value="on_hold">On Hold</SelectItem>
+  1400→          </SelectContent>
+  1401→        </Select>
+  1402→
+  1403→        <Badge variant="secondary" className="text-[10px]">
+  1404→          {filteredProjects.length} result{filteredProjects.length !== 1 ? 's' : ''}
+  1405→        </Badge>
+  1406→      </div>
+  1407→
+  1408→      {/* Project cards */}
+  1409→      {viewMode === 'grid' ? (
+  1410→        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  1411→          <AnimatePresence mode="popLayout">
+  1412→            {filteredProjects.map(project => (
+  1413→              <ProjectGridCard
+  1414→                key={project.id}
+  1415→                project={project}
+  1416→                onClick={() => onSelectProject(project)}
+  1417→              />
+  1418→            ))}
+  1419→          </AnimatePresence>
+  1420→        </div>
+  1421→      ) : (
+  1422→        <div className="space-y-2">
+  1423→          <AnimatePresence mode="popLayout">
+  1424→            {filteredProjects.map(project => (
+  1425→              <ProjectListCard
+  1426→                key={project.id}
+  1427→                project={project}
+  1428→                onClick={() => onSelectProject(project)}
+  1429→              />
+  1430→            ))}
+  1431→          </AnimatePresence>
+  1432→        </div>
+  1433→      )}
+  1434→
+  1435→      {filteredProjects.length === 0 && (
+  1436→        <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+  1437→          <FolderKanban className="w-10 h-10 mb-2 opacity-30" />
+  1438→          <p className="text-sm">No projects match the filters</p>
+  1439→        </div>
+  1440→      )}
+  1441→    </div>
+  1442→  );
+  1443→}
+  1444→
+  1445→/** Project card in grid view */
+  1446→function ProjectGridCard({ project, onClick }: { project: Project; onClick: () => void }) {
+  1447→  const daysLeft = daysUntil(project.deadline);
+  1448→  const ticketCount = mockTickets.filter(t => t.projectId === project.id).length;
+  1449→  const doneCount = mockTickets.filter(t => t.projectId === project.id && t.status === 'done').length;
+  1450→  const completion = ticketCount > 0 ? Math.round((doneCount / ticketCount) * 100) : 0;
+  1451→
+  1452→  return (
+  1453→    <motion.div
+  1454→      layout
+  1455→      initial={{ opacity: 0, y: 10 }}
+  1456→      animate={{ opacity: 1, y: 0 }}
+  1457→      exit={{ opacity: 0, y: -10 }}
+  1458→      whileHover={{ y: -4 }}
+  1459→      onClick={onClick}
+  1460→      className="cursor-pointer"
+  1461→    >
+  1462→      <Card className="h-full border-emerald-200/60 dark:border-emerald-800/40 hover:shadow-lg hover:border-emerald-300 dark:hover:border-emerald-700 transition-all">
+  1463→        <CardHeader className="pb-2">
+  1464→          <div className="flex items-start justify-between gap-2">
+  1465→            <CardTitle className="text-sm font-bold leading-tight line-clamp-2">{project.name}</CardTitle>
+  1466→            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border shrink-0 ${METHODOLOGY_CONFIG[project.methodology].className}`}>
+  1467→              {METHODOLOGY_CONFIG[project.methodology].label}
+  1468→            </Badge>
+  1469→          </div>
+  1470→          <CardDescription className="text-xs line-clamp-2">{project.description}</CardDescription>
+  1471→        </CardHeader>
+  1472→        <CardContent className="space-y-3 pt-0">
+  1473→          {/* Status + Deadline */}
+  1474→          <div className="flex items-center gap-2 flex-wrap">
+  1475→            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${STATUS_CONFIG[project.status].className}`}>
+  1476→              {STATUS_CONFIG[project.status].label}
+  1477→            </Badge>
+  1478→            <span className={`text-[10px] flex items-center gap-1 ${daysLeft < 7 && daysLeft > 0 ? 'text-amber-600 dark:text-amber-400' : daysLeft <= 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+  1479→              <Calendar className="w-2.5 h-2.5" />
+  1480→              {daysLeft > 0 ? `${daysLeft}d left` : daysLeft === 0 ? 'Due today' : 'Overdue'}
+  1481→            </span>
+  1482→          </div>
+  1483→
+  1484→          {/* Team lead */}
+  1485→          <div className="flex items-center gap-1.5">
+  1486→            <Avatar className="w-4 h-4">
+  1487→              <AvatarFallback className="text-[8px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+  1488→                {mockUsers.find(u => u.id === project.teamLeadId)?.avatar || '?'}
+  1489→              </AvatarFallback>
+  1490→            </Avatar>
+  1491→            <span className="text-[11px] text-muted-foreground">
+  1492→              {project.teamLeadName}
+  1493→              <span className="ml-1 text-amber-600 dark:text-amber-400">Lead</span>
+  1494→            </span>
+  1495→          </div>
+  1496→
+  1497→          {/* Progress */}
+  1498→          <div className="space-y-1">
+  1499→            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+  1500→              <span>{doneCount}/{ticketCount} tickets</span>
+  1501→              <span>{completion}%</span>
+  1502→            </div>
+  1503→            <Progress value={completion} className="h-1.5" />
+  1504→          </div>
+  1505→
+  1506→          {/* Members */}
+  1507→          <div className="flex items-center gap-1">
+  1508→            <Users className="w-3 h-3 text-muted-foreground" />
+  1509→            <span className="text-[10px] text-muted-foreground">{project.memberIds.length} members</span>
+  1510→          </div>
+  1511→
+  1512→          {/* KPI Weights summary */}
+  1513→          <div className="flex items-center gap-1.5 flex-wrap">
+  1514→            <span className="text-[9px] text-muted-foreground">
+  1515→              Q:{Math.round(project.kpiWeights.quality * 100)}% S:{Math.round(project.kpiWeights.speed * 100)}% D:{Math.round(project.kpiWeights.discipline * 100)}%
+  1516→            </span>
+  1517→            {project.kpiWeightsLocked ? (
+  1518→              <span className="text-[9px]" title="Bobot Dikunci">🔒</span>
+  1519→            ) : (
+  1520→              <span className="text-[9px]" title="Bobot Belum Dikunci">🔓</span>
+  1521→            )}
+  1522→          </div>
+  1523→        </CardContent>
+  1524→      </Card>
+  1525→    </motion.div>
+  1526→  );
+  1527→}
+  1528→
+  1529→/** Project card in list view */
+  1530→function ProjectListCard({ project, onClick }: { project: Project; onClick: () => void }) {
+  1531→  const daysLeft = daysUntil(project.deadline);
+  1532→  const ticketCount = mockTickets.filter(t => t.projectId === project.id).length;
+  1533→  const doneCount = mockTickets.filter(t => t.projectId === project.id && t.status === 'done').length;
+  1534→  const completion = ticketCount > 0 ? Math.round((doneCount / ticketCount) * 100) : 0;
+  1535→
+  1536→  return (
+  1537→    <motion.div
+  1538→      layout
+  1539→      initial={{ opacity: 0, x: -10 }}
+  1540→      animate={{ opacity: 1, x: 0 }}
+  1541→      exit={{ opacity: 0, x: -10 }}
+  1542→      whileHover={{ x: 4 }}
+  1543→      onClick={onClick}
+  1544→      className="cursor-pointer"
+  1545→    >
+  1546→      <Card className="border-emerald-200/60 dark:border-emerald-800/40 hover:shadow-md hover:border-emerald-300 dark:hover:border-emerald-700 transition-all">
+  1547→        <CardContent className="flex items-center gap-4 p-4 flex-wrap">
+  1548→          {/* Icon */}
+  1549→          <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 shrink-0">
+  1550→            <FolderKanban className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+  1551→          </div>
+  1552→
+  1553→          {/* Name + desc */}
+  1554→          <div className="flex-1 min-w-[200px]">
+  1555→            <h3 className="text-sm font-bold leading-tight">{project.name}</h3>
+  1556→            <p className="text-xs text-muted-foreground line-clamp-1">{project.description}</p>
+  1557→          </div>
+  1558→
+  1559→          {/* Badges */}
+  1560→          <div className="flex items-center gap-1.5 flex-wrap">
+  1561→            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${METHODOLOGY_CONFIG[project.methodology].className}`}>
+  1562→              {METHODOLOGY_CONFIG[project.methodology].label}
+  1563→            </Badge>
+  1564→            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${STATUS_CONFIG[project.status].className}`}>
+  1565→              {STATUS_CONFIG[project.status].label}
+  1566→            </Badge>
+  1567→            {/* KPI Weights summary */}
+  1568→            <span className="text-[9px] text-muted-foreground">
+  1569→              Q:{Math.round(project.kpiWeights.quality * 100)}% S:{Math.round(project.kpiWeights.speed * 100)}% D:{Math.round(project.kpiWeights.discipline * 100)}%
+  1570→            </span>
+  1571→            {project.kpiWeightsLocked ? (
+  1572→              <span className="text-[9px]" title="Bobot Dikunci">🔒</span>
+  1573→            ) : (
+  1574→              <span className="text-[9px]" title="Bobot Belum Dikunci">🔓</span>
+  1575→            )}
+  1576→          </div>
+  1577→
+  1578→          {/* Team lead */}
+  1579→          <div className="flex items-center gap-1.5 shrink-0">
+  1580→            <Avatar className="w-5 h-5">
+  1581→              <AvatarFallback className="text-[8px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+  1582→                {mockUsers.find(u => u.id === project.teamLeadId)?.avatar || '?'}
+  1583→              </AvatarFallback>
+  1584→            </Avatar>
+  1585→            <span className="text-xs text-muted-foreground">{project.teamLeadName}</span>
+  1586→          </div>
+  1587→
+  1588→          {/* Progress */}
+  1589→          <div className="w-24 shrink-0">
+  1590→            <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-0.5">
+  1591→              <span>{doneCount}/{ticketCount}</span>
+  1592→              <span>{completion}%</span>
+  1593→            </div>
+  1594→            <Progress value={completion} className="h-1.5" />
+  1595→          </div>
+  1596→
+  1597→          {/* Deadline */}
+  1598→          <span className={`text-xs shrink-0 ${daysLeft < 7 && daysLeft > 0 ? 'text-amber-600 dark:text-amber-400' : daysLeft <= 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+  1599→            {daysLeft > 0 ? `${daysLeft}d` : daysLeft === 0 ? 'Today' : 'Overdue'}
+  1600→          </span>
+  1601→
+  1602→          <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+  1603→        </CardContent>
+  1604→      </Card>
+  1605→    </motion.div>
+  1606→  );
+  1607→}
+  1608→
+  1609→// ============================================================
+  1610→// Main: ProjectsModule
+  1611→// ============================================================
+  1612→
+  1613→export function ProjectsModule() {
+  1614→  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  1615→  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  1616→
+  1617→  const currentUser = useAppStore(s => s.currentUser);
+  1618→  const canCreate = currentUser?.role === 'hrd' || currentUser?.isTeamLead;
+  1619→
+  1620→  return (
+  1621→    <div className="space-y-4">
+  1622→      <AnimatePresence mode="wait">
+  1623→        {selectedProject ? (
+  1624→          <motion.div
+  1625→            key={`board-${selectedProject.id}`}
+  1626→            initial={{ opacity: 0, x: 20 }}
+  1627→            animate={{ opacity: 1, x: 0 }}
+  1628→            exit={{ opacity: 0, x: -20 }}
+  1629→            transition={{ duration: 0.2 }}
+  1630→          >
+  1631→            <BoardView
+  1632→              project={selectedProject}
+  1633→              onBack={() => setSelectedProject(null)}
+  1634→            />
+  1635→          </motion.div>
+  1636→        ) : (
+  1637→          <motion.div
+  1638→            key="list"
+  1639→            initial={{ opacity: 0, x: -20 }}
+  1640→            animate={{ opacity: 1, x: 0 }}
+  1641→            exit={{ opacity: 0, x: 20 }}
+  1642→            transition={{ duration: 0.2 }}
+  1643→          >
+  1644→            <ProjectListView
+  1645→              onSelectProject={setSelectedProject}
+  1646→              onCreateProject={() => setCreateDialogOpen(true)}
+  1647→            />
+  1648→          </motion.div>
+  1649→        )}
+  1650→      </AnimatePresence>
+  1651→
+  1652→      {/* Project Creation Dialog */}
+  1653→      <ProjectCreationDialog
+  1654→        open={createDialogOpen}
+  1655→        onOpenChange={setCreateDialogOpen}
+  1656→        currentUser={currentUser}
+  1657→      />
+  1658→    </div>
+  1659→  );
+  1660→}
+  1661→

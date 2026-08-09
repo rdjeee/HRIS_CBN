@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FolderKanban,
@@ -34,6 +34,10 @@ import {
   Palette,
   TestTube,
   MonitorSmartphone,
+  Target,
+  CalendarCheck,
+  Save,
+  AlertCircle,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -48,12 +52,13 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Progress } from '@/components/ui/progress';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Slider } from '@/components/ui/slider';
 import { useAppStore } from '@/lib/store';
 import { mockProjects, mockSprints, mockTickets, mockUsers } from '@/lib/mock-data';
 import type {
   Project, Sprint, Ticket, TicketStatus, TicketPriority,
   TicketType, SDLCMethodology, ProjectStatus, User as UserType,
-  TicketLabel, KaryawanSubRole,
+  TicketLabel, KaryawanSubRole, KPIWeights,
 } from '@/lib/types';
 
 // ============================================================
@@ -776,7 +781,7 @@ function MethodologySelector({
   );
 }
 
-/** Project creation dialog */
+/** Project creation dialog with KPI weight configuration */
 function ProjectCreationDialog({
   open,
   onOpenChange,
@@ -793,6 +798,12 @@ function ProjectCreationDialog({
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [teamLeadId, setTeamLeadId] = useState('');
 
+  // KPI Weight state
+  const [kpiWeights, setKpiWeights] = useState<KPIWeights>({ quality: 0.4, speed: 0.35, discipline: 0.25 });
+  const [bonusCap, setBonusCap] = useState<number>(10);
+  const [kpiLocked, setKpiLocked] = useState<boolean>(true);
+  const [weightError, setWeightError] = useState<string | null>(null);
+
   const isHRD = currentUser?.role === 'hrd';
   const karyawanUsers = mockUsers.filter(u => u.role === 'karyawan');
 
@@ -802,8 +813,47 @@ function ProjectCreationDialog({
     );
   };
 
+  // Handle slider change for one weight dimension (auto-redistribute remaining)
+  const handleWeightChange = useCallback((dimension: 'quality' | 'speed' | 'discipline', value: number[]) => {
+    const newVal = value[0] / 100;
+    setKpiWeights((prev) => {
+      const otherKeys = (['quality', 'speed', 'discipline'] as const).filter((k) => k !== dimension);
+      const otherSum = prev[otherKeys[0]] + prev[otherKeys[1]];
+      const remaining = 1.0 - newVal;
+
+      let newWeights: KPIWeights;
+      if (otherSum > 0.001) {
+        newWeights = {
+          ...prev,
+          [dimension]: newVal,
+          [otherKeys[0]]: remaining * (prev[otherKeys[0]] / otherSum),
+          [otherKeys[1]]: remaining * (prev[otherKeys[1]] / otherSum),
+        };
+      } else {
+        newWeights = {
+          ...prev,
+          [dimension]: newVal,
+          [otherKeys[0]]: remaining / 2,
+          [otherKeys[1]]: remaining / 2,
+        };
+      }
+      return {
+        quality: Math.round(newWeights.quality * 1000) / 1000,
+        speed: Math.round(newWeights.speed * 1000) / 1000,
+        discipline: Math.round(newWeights.discipline * 1000) / 1000,
+      };
+    });
+    setWeightError(null);
+  }, []);
+
   const handleCreate = () => {
-    // In a real app, this would create the project
+    // Validate weights sum
+    const sum = kpiWeights.quality + kpiWeights.speed + kpiWeights.discipline;
+    if (Math.abs(sum - 1.0) > 0.001) {
+      setWeightError(`Total bobot harus = 100%. Saat ini: ${Math.round(sum * 100)}%`);
+      return;
+    }
+    // In a real app, this would create the project with KPI weights
     onOpenChange(false);
     setName('');
     setDescription('');
@@ -811,26 +861,43 @@ function ProjectCreationDialog({
     setMethodology('');
     setSelectedMembers([]);
     setTeamLeadId('');
+    setKpiWeights({ quality: 0.4, speed: 0.35, discipline: 0.25 });
+    setBonusCap(10);
+    setKpiLocked(true);
+    setWeightError(null);
   };
+
+  const weightSum = kpiWeights.quality + kpiWeights.speed + kpiWeights.discipline;
+  const isWeightValid = Math.abs(weightSum - 1.0) < 0.001;
+
+  // Preset weight configurations
+  const presets: { name: string; desc: string; weights: KPIWeights }[] = [
+    { name: 'Financial System', desc: 'Quality-heavy', weights: { quality: 0.5, speed: 0.3, discipline: 0.2 } },
+    { name: 'Landing Page', desc: 'Speed-heavy', weights: { quality: 0.2, speed: 0.6, discipline: 0.2 } },
+    { name: 'Internal Tool', desc: 'Balanced', weights: { quality: 0.35, speed: 0.35, discipline: 0.3 } },
+    { name: 'Bug Fix Sprint', desc: 'Quality-critical', weights: { quality: 0.6, speed: 0.25, discipline: 0.15 } },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FolderKanban className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            Create New Project
+            Buat Proyek Baru
           </DialogTitle>
-          <DialogDescription>Set up a new project with SDLC methodology selection</DialogDescription>
+          <DialogDescription>
+            Set up proyek baru dengan SDLC methodology & konfigurasi bobot KPI
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Project Name */}
           <div className="space-y-1.5">
-            <Label htmlFor="proj-name" className="text-sm font-medium">Project Name</Label>
+            <Label htmlFor="proj-name" className="text-sm font-medium">Nama Proyek</Label>
             <Input
               id="proj-name"
-              placeholder="Enter project name"
+              placeholder="Masukkan nama proyek"
               value={name}
               onChange={e => setName(e.target.value)}
             />
@@ -838,10 +905,10 @@ function ProjectCreationDialog({
 
           {/* Description */}
           <div className="space-y-1.5">
-            <Label htmlFor="proj-desc" className="text-sm font-medium">Description</Label>
+            <Label htmlFor="proj-desc" className="text-sm font-medium">Deskripsi</Label>
             <Input
               id="proj-desc"
-              placeholder="Brief project description"
+              placeholder="Deskripsi singkat proyek"
               value={description}
               onChange={e => setDescription(e.target.value)}
             />
@@ -869,7 +936,7 @@ function ProjectCreationDialog({
 
           {/* Team Members */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Team Members</Label>
+            <Label className="text-sm font-medium">Anggota Tim</Label>
             <div className="max-h-40 overflow-y-auto rounded-lg border border-border/60 p-2 space-y-1">
               {karyawanUsers.map(user => (
                 <label
@@ -900,7 +967,7 @@ function ProjectCreationDialog({
               <Label className="text-sm font-medium">Team Lead</Label>
               <Select value={teamLeadId} onValueChange={setTeamLeadId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select team lead" />
+                  <SelectValue placeholder="Pilih team lead" />
                 </SelectTrigger>
                 <SelectContent>
                   {karyawanUsers.map(user => (
@@ -915,16 +982,182 @@ function ProjectCreationDialog({
               </Select>
             </div>
           )}
+
+          <Separator />
+
+          {/* ========== KPI Weight Configuration ========== */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Target className="size-4 text-emerald-500" />
+              <Label className="text-sm font-semibold">Konfigurasi Bobot KPI</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tentukan bobot penilaian KPI untuk proyek ini. Formula: <strong>Nilai KPI = (S_Q × W_Q) + (S_S × W_S) + (S_D × W_D) + P_Bonus</strong>
+            </p>
+
+            {/* Error message */}
+            {weightError && (
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
+                <AlertCircle className="size-3.5 text-red-500 shrink-0" />
+                <span className="text-xs text-red-700 dark:text-red-400">{weightError}</span>
+              </div>
+            )}
+
+            {/* Presets */}
+            <div className="space-y-1.5">
+              <Label className="text-[11px] text-muted-foreground">Preset Cepat</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {presets.map((preset) => (
+                  <Button
+                    key={preset.name}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-[10px] h-6 px-2 gap-1 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                    onClick={() => {
+                      setKpiWeights(preset.weights);
+                      setWeightError(null);
+                    }}
+                  >
+                    {preset.name}
+                    <span className="text-muted-foreground">({preset.desc})</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            {/* Weight sliders */}
+            <div className="grid grid-cols-1 gap-3">
+              {/* Quality */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                    <Target className="size-3" /> W_Quality
+                  </Label>
+                  <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                    {Math.round(kpiWeights.quality * 100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[Math.round(kpiWeights.quality * 100)]}
+                  onValueChange={(v) => handleWeightChange('quality', v)}
+                  min={0} max={100} step={5}
+                  className="[&_[role=slider]]:bg-emerald-500 [&_[role=slider]]:border-emerald-600"
+                />
+              </div>
+
+              {/* Speed */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium text-teal-700 dark:text-teal-400 flex items-center gap-1">
+                    <Zap className="size-3" /> W_Speed
+                  </Label>
+                  <span className="text-sm font-bold text-teal-600 dark:text-teal-400">
+                    {Math.round(kpiWeights.speed * 100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[Math.round(kpiWeights.speed * 100)]}
+                  onValueChange={(v) => handleWeightChange('speed', v)}
+                  min={0} max={100} step={5}
+                  className="[&_[role=slider]]:bg-teal-500 [&_[role=slider]]:border-teal-600"
+                />
+              </div>
+
+              {/* Discipline */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                    <CalendarCheck className="size-3" /> W_Discipline
+                  </Label>
+                  <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                    {Math.round(kpiWeights.discipline * 100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[Math.round(kpiWeights.discipline * 100)]}
+                  onValueChange={(v) => handleWeightChange('discipline', v)}
+                  min={0} max={100} step={5}
+                  className="[&_[role=slider]]:bg-amber-500 [&_[role=slider]]:border-amber-600"
+                />
+              </div>
+            </div>
+
+            {/* Weight sum indicator bar */}
+            <div className="flex items-center gap-2">
+              <div className={`flex-1 h-2 rounded-full overflow-hidden ${
+                isWeightValid ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-red-100 dark:bg-red-900/30'
+              }`}>
+                <div className="h-full flex">
+                  <div className="bg-emerald-500" style={{ width: `${kpiWeights.quality * 100}%` }} />
+                  <div className="bg-teal-500" style={{ width: `${kpiWeights.speed * 100}%` }} />
+                  <div className="bg-amber-500" style={{ width: `${kpiWeights.discipline * 100}%` }} />
+                </div>
+              </div>
+              <span className={`text-xs font-mono ${
+                isWeightValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
+              }`}>
+                Σ = {Math.round(weightSum * 100)}%
+              </span>
+            </div>
+
+            {/* Bonus Cap + Lock toggle */}
+            <div className="flex flex-wrap gap-3 items-end">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">Bonus Cap</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={bonusCap}
+                  onChange={(e) => setBonusCap(Math.max(0, Math.min(50, parseInt(e.target.value) || 0)))}
+                  className="w-20 h-7 text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-muted-foreground">Kunci Bobot</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setKpiLocked(!kpiLocked)}
+                  className={`gap-1 text-xs h-7 ${
+                    kpiLocked
+                      ? 'border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
+                      : 'border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20'
+                  }`}
+                >
+                  {kpiLocked ? <><Lock className="size-3" /> Kunci</> : <><Unlock className="size-3" /> Terbuka</>}
+                </Button>
+              </div>
+            </div>
+
+            {kpiLocked ? (
+              <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40">
+                <Lock className="size-3 text-emerald-500" />
+                <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                  Bobot akan dikunci saat proyek dibuat — tidak bisa diubah setelah proyek aktif
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40">
+                <AlertCircle className="size-3 text-amber-500" />
+                <span className="text-[10px] text-amber-700 dark:text-amber-400">
+                  Bobot terbuka — bisa diubah nanti di Dashboard HRD sebelum proyek aktif
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Batal</Button>
           <Button
             onClick={handleCreate}
             disabled={!name || !deadline || !methodology}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
           >
-            <Plus className="w-4 h-4 mr-1" />Create Project
+            <Plus className="w-4 h-4" />Buat Proyek
           </Button>
         </DialogFooter>
       </DialogContent>
