@@ -1,6 +1,7 @@
 import type {
   User, AttendanceRecord, Project, Sprint, Ticket, KPIRecord,
-  DoubleJob, HandoverRecord, GeofenceConfig, BurnoutAlert, IdleRecord
+  DoubleJob, HandoverRecord, GeofenceConfig, BurnoutAlert, IdleRecord,
+  KPIWeights
 } from './types';
 
 // ============================================================
@@ -8,7 +9,11 @@ import type {
 // ============================================================
 
 // Default KPI Weights (can be overridden per project)
-const defaultKPIWeights = { quality: 0.4, speed: 0.35, discipline: 0.25 };
+export const defaultKPIWeights: KPIWeights = { quality: 0.4, speed: 0.35, discipline: 0.25 };
+
+// Idle/No-Project KPI Weights — Discipline-only formula
+// When employee has no project, only Discipline (attendance) counts
+export const idleKPIWeights: KPIWeights = { quality: 0, speed: 0, discipline: 1.0 };
 
 export const mockUsers: User[] = [
   {

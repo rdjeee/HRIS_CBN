@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { mockKPI, mockUsers, mockBurnoutAlerts, mockProjects } from '@/lib/mock-data';
+import { mockKPI, mockUsers, mockBurnoutAlerts, mockProjects, idleKPIWeights, defaultKPIWeights } from '@/lib/mock-data';
 import { useAppStore } from '@/lib/store';
 import type { KPIRecord, User, Project, KPIWeights } from '@/lib/types';
 
@@ -57,6 +57,7 @@ import {
 } from 'recharts';
 
 // lucide-react
+import { motion } from 'framer-motion';
 import {
   BarChart3,
   AlertTriangle,
@@ -83,6 +84,8 @@ import {
   Eye,
   GripVertical,
   Plus,
+  UserX,
+  Coffee,
 } from 'lucide-react';
 
 // ============================================================
@@ -1111,6 +1114,179 @@ function HRDView() {
 }
 
 // ============================================================
+// Idle Employee KPI — Karyawan tanpa proyek
+// ============================================================
+
+function IdleEmployeeKPI() {
+  // Find karyawan without any project assignment
+  const karyawanUsers = mockUsers.filter((u) => u.role === 'karyawan');
+  const idleEmployees = karyawanUsers.filter((u) => {
+    const hasProject = mockProjects.some((p) => p.memberIds.includes(u.id) && p.status !== 'done');
+    return !hasProject;
+  });
+
+  return (
+    <Card className="border-amber-200/60 dark:border-amber-800/40">
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <UserX className="h-5 w-5 text-amber-500" />
+          <CardTitle className="text-base">KPI Karyawan Tanpa Proyek (Idle)</CardTitle>
+        </div>
+        <CardDescription>
+          Karyawan yang tidak terassign ke proyek aktif tetap mendapat KPI berbasis Discipline (kehadiran)
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* Explanation */}
+        <div className="p-3 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/30 dark:bg-amber-950/10 space-y-2">
+          <div className="flex items-start gap-2">
+            <Info className="size-4 text-amber-500 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-700 dark:text-amber-400 space-y-1">
+              <p className="font-semibold">Mengapa KPI Tetap Dihitung?</p>
+              <p>
+                Discipline (kehadiran) adalah <strong>metrik personal</strong> yang tidak bergantung pada proyek.
+                Karyawan yang absen &quot;Excellent&quot; tetap mendapat penghargaan disiplin meskipun sedang idle.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Formula comparison */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="p-3 rounded-lg border border-emerald-200/60 dark:border-emerald-800/30 bg-emerald-50/20 dark:bg-emerald-950/5">
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">Dengan Proyek (Project-Level Weights)</p>
+            <p className="text-[11px] text-muted-foreground font-mono">
+              KPI = (S_Q × W_Q) + (S_S × W_S) + (S_D × W_D) + P_Bonus
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Bobot ditentukan per proyek. W_Q + W_S + W_D = 1.0
+            </p>
+          </div>
+          <div className="p-3 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/20 dark:bg-amber-950/5">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">Tanpa Proyek (Idle Weights)</p>
+            <p className="text-[11px] text-muted-foreground font-mono">
+              KPI = S_D × 1.0 &nbsp;(W_D = 100%)
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Quality &amp; Speed = 0 karena tidak ada deliverable. Discipline = 100% karena kehadiran tetap dihitung.
+            </p>
+          </div>
+        </div>
+
+        {/* Idle weights detail */}
+        <div className="flex items-center gap-3 p-2.5 rounded-lg bg-background border">
+          <div className="space-y-1 flex-1">
+            <p className="text-xs font-medium">Idle KPI Weights</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-gray-100 text-gray-500 dark:bg-gray-900/30 dark:text-gray-500">
+                Q: {Math.round(idleKPIWeights.quality * 100)}%
+              </Badge>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-gray-100 text-gray-500 dark:bg-gray-900/30 dark:text-gray-500">
+                S: {Math.round(idleKPIWeights.speed * 100)}%
+              </Badge>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                D: {Math.round(idleKPIWeights.discipline * 100)}%
+              </Badge>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs font-medium">Default Weights</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400">
+                Q: {Math.round(defaultKPIWeights.quality * 100)}%
+              </Badge>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-400">
+                S: {Math.round(defaultKPIWeights.speed * 100)}%
+              </Badge>
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                D: {Math.round(defaultKPIWeights.discipline * 100)}%
+              </Badge>
+            </div>
+          </div>
+        </div>
+
+        {/* Example calculation table */}
+        <div className="space-y-2">
+          <p className="text-xs font-medium">Contoh Perhitungan:</p>
+          <div className="rounded-lg border overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-[10px]">Kategori Absen</TableHead>
+                  <TableHead className="text-[10px] text-center">S_Discipline</TableHead>
+                  <TableHead className="text-[10px] text-center">W_D</TableHead>
+                  <TableHead className="text-[10px] text-center">KPI Idle</TableHead>
+                  <TableHead className="text-[10px]">Keterangan</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[
+                  { cat: 'Excellent', score: 95, note: '✅ Disiplin sangat baik → KPI tinggi' },
+                  { cat: 'Normal', score: 80, note: '✅ Disiplin baik → KPI cukup' },
+                  { cat: 'Bad', score: 60, note: '⚠️ Disiplin kurang → KPI rendah' },
+                  { cat: 'Danger', score: 40, note: '❌ Disiplin buruk → KPI sangat rendah' },
+                ].map((row) => (
+                  <TableRow key={row.cat}>
+                    <TableCell className="text-xs font-medium">{row.cat}</TableCell>
+                    <TableCell className="text-xs text-center font-mono">{row.score}</TableCell>
+                    <TableCell className="text-xs text-center font-mono">1.0</TableCell>
+                    <TableCell className="text-xs text-center">
+                      <Badge className={`font-mono font-bold ${getScoreBg(row.score)} ${getScoreColor(row.score)}`}>
+                        {row.score}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-[10px] text-muted-foreground">{row.note}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+
+        {/* Idle employees list */}
+        {idleEmployees.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium">Karyawan Idle Saat Ini:</p>
+            <div className="space-y-1.5">
+              {idleEmployees.map((emp) => {
+                const empKPI = mockKPI.find((k) => k.userId === emp.id);
+                const idleScore = empKPI ? empKPI.attendanceScore : 0;
+                return (
+                  <div
+                    key={emp.id}
+                    className="flex items-center gap-3 p-2.5 rounded-lg border border-amber-100 dark:border-amber-900/30 bg-amber-50/20 dark:bg-amber-950/5"
+                  >
+                    <Avatar className="w-7 h-7">
+                      <AvatarFallback className="text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                        {emp.avatar}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{emp.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{emp.position} • Tidak ada proyek aktif</p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`text-sm font-bold ${getScoreColor(idleScore)}`}>{idleScore}</p>
+                      <p className="text-[10px] text-muted-foreground">KPI Idle</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {idleEmployees.length === 0 && (
+          <p className="text-xs text-muted-foreground text-center py-2">
+            Semua karyawan saat ini terassign ke proyek aktif.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
 // Karyawan (Employee) View
 // ============================================================
 
@@ -1132,8 +1308,9 @@ function KaryawanView() {
     );
   }
 
-  // Find projects this employee is part of
-  const myProjects = mockProjects.filter((p) => p.memberIds.includes(currentUser?.id || ''));
+  // Find projects this employee is part of (active, not done)
+  const myProjects = mockProjects.filter((p) => p.memberIds.includes(currentUser?.id || '') && p.status !== 'done');
+  const isIdle = myProjects.length === 0;
 
   const radarData = [
     { dimension: 'Quality', value: myKPI.qualityScore, fullMark: 100 },
@@ -1267,6 +1444,57 @@ function KaryawanView() {
           </CardContent>
         </Card>
       )}
+
+      {/* Idle Employee KPI — when no active project */}
+      {isIdle && (
+        <Card className="border-amber-200/60 dark:border-amber-800/40">
+          <CardHeader className="pb-2">
+            <div className="flex items-center gap-2">
+              <Coffee className="h-4 w-4 text-amber-500" />
+              <CardTitle className="text-base">KPI Anda (Status Idle)</CardTitle>
+            </div>
+            <CardDescription>
+              Anda tidak terassign ke proyek aktif — KPI dihitung berbasis Discipline saja
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="p-2.5 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/30 dark:bg-amber-950/10">
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                <strong>KPI Idle = S_Discipline × 1.0</strong> — Karena tidak ada proyek, bobot Quality dan Speed = 0.
+                Discipline (kehadiran) tetap dihitung penuh sebagai metrik personal.
+              </p>
+            </div>
+            <div className="rounded-lg border p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium">Idle Weights</span>
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                    Q:0% S:0% D:100%
+                  </Badge>
+                </div>
+                <Badge className={`${getScoreBg(myKPI.attendanceScore)} ${getScoreColor(myKPI.attendanceScore)} font-mono font-bold`}>
+                  {myKPI.attendanceScore}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                <span>Q×0=<strong className="text-gray-400">0</strong></span>
+                <span>S×0=<strong className="text-gray-400">0</strong></span>
+                <span>D×1.0=<strong className="text-amber-600">{myKPI.attendanceScore}</strong></span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                {myKPI.attendanceScore >= 90
+                  ? '✅ Disiplin Excellent — KPI idle Anda sangat baik!'
+                  : myKPI.attendanceScore >= 80
+                    ? '✅ Disiplin Normal — KPI idle Anda cukup baik.'
+                    : myKPI.attendanceScore >= 70
+                      ? '⚠️ Disiplin kurang — Perbaiki kehadiran untuk meningkatkan KPI.'
+                      : '❌ Disiplin buruk — KPI idle Anda rendah. Segera perbaiki kehadiran.'
+                }
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -1307,6 +1535,7 @@ export default function KPIModule() {
             <TabsTrigger value="overview">Overview Direktur</TabsTrigger>
             <TabsTrigger value="weight-lock">Weight Locking</TabsTrigger>
             <TabsTrigger value="calculation">Weighted Calculation</TabsTrigger>
+            <TabsTrigger value="idle-kpi">Idle KPI</TabsTrigger>
             <TabsTrigger value="examples">Context Examples</TabsTrigger>
           </TabsList>
           <TabsContent value="overview">
@@ -1318,6 +1547,9 @@ export default function KPIModule() {
           <TabsContent value="calculation">
             <WeightedKPICalculation />
           </TabsContent>
+          <TabsContent value="idle-kpi">
+            <IdleEmployeeKPI />
+          </TabsContent>
           <TabsContent value="examples">
             <ProjectContextExamples />
           </TabsContent>
@@ -1327,6 +1559,7 @@ export default function KPIModule() {
           <TabsList>
             <TabsTrigger value="weight-lock">Weight Locking</TabsTrigger>
             <TabsTrigger value="calculation">Weighted Calculation</TabsTrigger>
+            <TabsTrigger value="idle-kpi">Idle KPI</TabsTrigger>
             <TabsTrigger value="overview">HRD Overview</TabsTrigger>
             <TabsTrigger value="examples">Context Examples</TabsTrigger>
           </TabsList>
@@ -1335,6 +1568,9 @@ export default function KPIModule() {
           </TabsContent>
           <TabsContent value="calculation">
             <WeightedKPICalculation />
+          </TabsContent>
+          <TabsContent value="idle-kpi">
+            <IdleEmployeeKPI />
           </TabsContent>
           <TabsContent value="overview">
             <HRDView />
