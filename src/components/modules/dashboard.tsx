@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   PieChart,
@@ -29,7 +29,7 @@ import {
   mockGeofences,
 } from '@/lib/mock-data';
 import { useAppStore } from '@/lib/store';
-import type { UserRole, BurnoutAlert, KaryawanSubRole } from '@/lib/types';
+import type { UserRole, BurnoutAlert, KaryawanSubRole, KPIWeights } from '@/lib/types';
 
 // shadcn/ui
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
@@ -37,6 +37,9 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Slider } from '@/components/ui/slider';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 // Lucide icons
 import {
@@ -73,6 +76,10 @@ import {
   Wrench,
   BarChart3,
   Flame,
+  Save,
+  X,
+  AlertCircle,
+  LockKeyhole,
 } from 'lucide-react';
 
 // ============================================================
@@ -646,6 +653,92 @@ function HRDDashboard() {
 
   // --- KPI Weights configuration state ---
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editingWeights, setEditingWeights] = useState<KPIWeights>({ quality: 0, speed: 0, discipline: 0 });
+  const [editingBonusCap, setEditingBonusCap] = useState<number>(0);
+  const [editingLockStatus, setEditingLockStatus] = useState<boolean>(false);
+  const [weightError, setWeightError] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+
+  // Local project data state (allows in-session mutations)
+  const [localProjects, setLocalProjects] = useState(mockProjects);
+
+  // Start editing a project's KPI weights
+  const startEditing = useCallback((proj: typeof mockProjects[0]) => {
+    setEditingProjectId(proj.id);
+    setEditingWeights({ ...proj.kpiWeights });
+    setEditingBonusCap(proj.bonusCap);
+    setEditingLockStatus(proj.kpiWeightsLocked);
+    setWeightError(null);
+    setSaveSuccess(null);
+  }, []);
+
+  // Cancel editing
+  const cancelEditing = useCallback(() => {
+    setEditingProjectId(null);
+    setWeightError(null);
+    setSaveSuccess(null);
+  }, []);
+
+  // Validate and save weights
+  const saveWeights = useCallback((projectId: string) => {
+    const sum = editingWeights.quality + editingWeights.speed + editingWeights.discipline;
+    if (Math.abs(sum - 1.0) > 0.001) {
+      setWeightError(`Total bobot harus = 100%. Saat ini: ${Math.round(sum * 100)}%`);
+      return;
+    }
+    setLocalProjects((prev) =>
+      prev.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              kpiWeights: { ...editingWeights },
+              bonusCap: editingBonusCap,
+              kpiWeightsLocked: editingLockStatus,
+            }
+          : p
+      )
+    );
+    setEditingProjectId(null);
+    setWeightError(null);
+    setSaveSuccess(projectId);
+    setTimeout(() => setSaveSuccess(null), 3000);
+  }, [editingWeights, editingBonusCap, editingLockStatus]);
+
+  // Handle slider change for one weight dimension (auto-redistribute remaining)
+  const handleWeightChange = useCallback((dimension: 'quality' | 'speed' | 'discipline', value: number[]) => {
+    const newVal = value[0] / 100; // slider is 0-100, weight is 0-1
+    setEditingWeights((prev) => {
+      const otherKeys = (['quality', 'speed', 'discipline'] as const).filter((k) => k !== dimension);
+      const otherSum = prev[otherKeys[0]] + prev[otherKeys[1]];
+      const remaining = 1.0 - newVal;
+
+      let newWeights: KPIWeights;
+      if (otherSum > 0.001) {
+        // Redistribute proportionally
+        newWeights = {
+          ...prev,
+          [dimension]: newVal,
+          [otherKeys[0]]: remaining * (prev[otherKeys[0]] / otherSum),
+          [otherKeys[1]]: remaining * (prev[otherKeys[1]] / otherSum),
+        };
+      } else {
+        // Split evenly if others are 0
+        newWeights = {
+          ...prev,
+          [dimension]: newVal,
+          [otherKeys[0]]: remaining / 2,
+          [otherKeys[1]]: remaining / 2,
+        };
+      }
+      // Round to avoid floating point drift
+      return {
+        quality: Math.round(newWeights.quality * 1000) / 1000,
+        speed: Math.round(newWeights.speed * 1000) / 1000,
+        discipline: Math.round(newWeights.discipline * 1000) / 1000,
+      };
+    });
+    setWeightError(null);
+  }, []);
 
   // --- Attendance pie chart data ---
   const attendancePieData = useMemo(() => {
@@ -762,84 +855,293 @@ function HRDDashboard() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Target className="size-5 text-emerald-500" />
-                <CardTitle className="text-base">Konfigurasi KPI Weights</CardTitle>
+                <CardTitle className="text-base">Konfigurasi Bobot KPI</CardTitle>
               </div>
-              <CardDescription>Lihat dan atur bobot KPI per proyek sebelum dimulai</CardDescription>
+              <CardDescription>
+                Atur bobot KPI (Quality, Speed, Discipline) per proyek. Bobot terkunci setelah proyek berstatus aktif.
+                <br />
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1 inline-block">
+                  Formula: Nilai KPI = (S_Q × W_Q) + (S_S × W_S) + (S_D × W_D) + P_Bonus | W_Q + W_S + W_D = 1.0
+                </span>
+              </CardDescription>
             </CardHeader>
             <CardContent>
+              {/* Error message */}
+              {weightError && (
+                <div className="flex items-center gap-2 mb-3 p-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40">
+                  <AlertCircle className="size-4 text-red-500 shrink-0" />
+                  <span className="text-sm text-red-700 dark:text-red-400">{weightError}</span>
+                </div>
+              )}
+
               <div className="space-y-3">
-                {mockProjects.map((proj) => {
+                {localProjects.map((proj) => {
                   const isEditing = editingProjectId === proj.id;
                   const canEdit = !proj.kpiWeightsLocked || proj.status === 'planning';
+                  const isJustSaved = saveSuccess === proj.id;
+                  const statusCls: Record<string, string> = {
+                    planning: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+                    active: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+                    done: 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400',
+                    on_hold: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+                  };
+
                   return (
                     <div
                       key={proj.id}
-                      className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-lg border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/20 dark:bg-emerald-950/5 hover:bg-emerald-50/40 dark:hover:bg-emerald-900/10 transition-colors"
+                      className={`p-3 rounded-lg border transition-colors ${
+                        isEditing
+                          ? 'border-emerald-400 dark:border-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20'
+                          : isJustSaved
+                            ? 'border-teal-300 dark:border-teal-700 bg-teal-50/30 dark:bg-teal-950/10'
+                            : 'border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/20 dark:bg-emerald-950/5 hover:bg-emerald-50/40 dark:hover:bg-emerald-900/10'
+                      }`}
                     >
-                      {/* Project info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-medium truncate">{proj.name}</span>
-                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${
-                            proj.methodology === 'scrum'
-                              ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
-                              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                          }`}>
-                            {proj.methodology.toUpperCase()}
-                          </Badge>
-                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${
-                            proj.status === 'planning'
-                              ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                              : proj.status === 'active'
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                                : 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400'
-                          }`}>
-                            {proj.status}
-                          </Badge>
+                      {/* Row 1: Project info + weights display + action button */}
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        {/* Project info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium truncate">{proj.name}</span>
+                            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${
+                              proj.methodology === 'scrum'
+                                ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
+                                : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                            }`}>
+                              {proj.methodology.toUpperCase()}
+                            </Badge>
+                            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${statusCls[proj.status] ?? ''}`}>
+                              {proj.status}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        {/* Weights display (non-editing mode) */}
+                        {!isEditing && (
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800">
+                              Q: {Math.round(proj.kpiWeights.quality * 100)}%
+                            </Badge>
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-400 border-teal-200 dark:border-teal-800">
+                              S: {Math.round(proj.kpiWeights.speed * 100)}%
+                            </Badge>
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400 border-amber-200 dark:border-amber-800">
+                              D: {Math.round(proj.kpiWeights.discipline * 100)}%
+                            </Badge>
+                            <span className="text-sm" title={proj.kpiWeightsLocked ? 'Terkunci - tidak bisa diedit' : 'Dapat diedit'}>
+                              {proj.kpiWeightsLocked ? '🔒' : '🔓'}
+                            </span>
+                            <span className="text-xs text-muted-foreground">Cap: +{proj.bonusCap}</span>
+                          </div>
+                        )}
+
+                        {/* Action buttons */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {canEdit && !isEditing && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startEditing(proj)}
+                              className="text-xs gap-1.5 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+                            >
+                              <Unlock className="size-3.5" />
+                              Edit Bobot
+                            </Button>
+                          )}
+                          {!canEdit && (
+                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 border-red-200 dark:border-red-800 gap-1">
+                              <LockKeyhole className="size-3" />
+                              Terkunci
+                            </Badge>
+                          )}
+                          {isJustSaved && (
+                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-400 border-teal-200 dark:border-teal-800 gap-1">
+                              <CheckCircle2 className="size-3" />
+                              Tersimpan
+                            </Badge>
+                          )}
                         </div>
                       </div>
 
-                      {/* Weights display */}
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${isEditing ? 'bg-emerald-200 text-emerald-800 dark:bg-emerald-800/40 dark:text-emerald-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'} border-emerald-200 dark:border-emerald-800`}>
-                          Q: {Math.round(proj.kpiWeights.quality * 100)}%
-                        </Badge>
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${isEditing ? 'bg-teal-200 text-teal-800 dark:bg-teal-800/40 dark:text-teal-300' : 'bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-400'} border-teal-200 dark:border-teal-800`}>
-                          S: {Math.round(proj.kpiWeights.speed * 100)}%
-                        </Badge>
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${isEditing ? 'bg-amber-200 text-amber-800 dark:bg-amber-800/40 dark:text-amber-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'} border-amber-200 dark:border-amber-800`}>
-                          D: {Math.round(proj.kpiWeights.discipline * 100)}%
-                        </Badge>
-                        <span className="text-sm" title={proj.kpiWeightsLocked ? 'Terkunci' : 'Dapat diedit'}>
-                          {proj.kpiWeightsLocked ? '🔒' : '🔓'}
-                        </span>
-                        <span className="text-xs text-muted-foreground">Cap: +{proj.bonusCap}</span>
-                      </div>
+                      {/* Row 2: Editing UI (sliders + bonus cap + lock toggle) */}
+                      {isEditing && (
+                        <div className="mt-4 pt-3 border-t border-emerald-200/60 dark:border-emerald-800/40 space-y-4">
+                          {/* Weight sliders */}
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {/* Quality slider */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-medium text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                                  <Target className="size-3" />
+                                  W_Quality
+                                </Label>
+                                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                                  {Math.round(editingWeights.quality * 100)}%
+                                </span>
+                              </div>
+                              <Slider
+                                value={[Math.round(editingWeights.quality * 100)]}
+                                onValueChange={(v) => handleWeightChange('quality', v)}
+                                min={0}
+                                max={100}
+                                step={5}
+                                className="[&_[role=slider]]:bg-emerald-500 [&_[role=slider]]:border-emerald-600"
+                              />
+                              <p className="text-[10px] text-muted-foreground">Bobot kualitas kode & hasil kerja</p>
+                            </div>
 
-                      {/* Edit button */}
-                      {canEdit && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditingProjectId(isEditing ? null : proj.id)}
-                          className="shrink-0 text-xs gap-1 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
-                        >
-                          {isEditing ? (
-                            <>
-                              <CheckCircle2 className="size-3" />
-                              Simpan
-                            </>
-                          ) : (
-                            <>
-                              <Unlock className="size-3" />
-                              Edit
-                            </>
-                          )}
-                        </Button>
+                            {/* Speed slider */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-medium text-teal-700 dark:text-teal-400 flex items-center gap-1">
+                                  <Zap className="size-3" />
+                                  W_Speed
+                                </Label>
+                                <span className="text-sm font-bold text-teal-600 dark:text-teal-400">
+                                  {Math.round(editingWeights.speed * 100)}%
+                                </span>
+                              </div>
+                              <Slider
+                                value={[Math.round(editingWeights.speed * 100)]}
+                                onValueChange={(v) => handleWeightChange('speed', v)}
+                                min={0}
+                                max={100}
+                                step={5}
+                                className="[&_[role=slider]]:bg-teal-500 [&_[role=slider]]:border-teal-600"
+                              />
+                              <p className="text-[10px] text-muted-foreground">Bobot kecepatan delivery & sprint velocity</p>
+                            </div>
+
+                            {/* Discipline slider */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                                  <CalendarCheck className="size-3" />
+                                  W_Discipline
+                                </Label>
+                                <span className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                                  {Math.round(editingWeights.discipline * 100)}%
+                                </span>
+                              </div>
+                              <Slider
+                                value={[Math.round(editingWeights.discipline * 100)]}
+                                onValueChange={(v) => handleWeightChange('discipline', v)}
+                                min={0}
+                                max={100}
+                                step={5}
+                                className="[&_[role=slider]]:bg-amber-500 [&_[role=slider]]:border-amber-600"
+                              />
+                              <p className="text-[10px] text-muted-foreground">Bobot disiplin kehadiran & proses</p>
+                            </div>
+                          </div>
+
+                          {/* Weight sum indicator */}
+                          <div className="flex items-center gap-2">
+                            <div className={`flex-1 h-2 rounded-full overflow-hidden ${
+                              Math.abs(editingWeights.quality + editingWeights.speed + editingWeights.discipline - 1.0) < 0.001
+                                ? 'bg-emerald-100 dark:bg-emerald-900/30'
+                                : 'bg-red-100 dark:bg-red-900/30'
+                            }`}>
+                              <div className="h-full flex">
+                                <div className="bg-emerald-500" style={{ width: `${editingWeights.quality * 100}%` }} />
+                                <div className="bg-teal-500" style={{ width: `${editingWeights.speed * 100}%` }} />
+                                <div className="bg-amber-500" style={{ width: `${editingWeights.discipline * 100}%` }} />
+                              </div>
+                            </div>
+                            <span className={`text-xs font-mono ${
+                              Math.abs(editingWeights.quality + editingWeights.speed + editingWeights.discipline - 1.0) < 0.001
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-red-600 dark:text-red-400'
+                            }`}>
+                              Σ = {Math.round((editingWeights.quality + editingWeights.speed + editingWeights.discipline) * 100)}%
+                            </span>
+                          </div>
+
+                          {/* Bonus Cap + Lock toggle */}
+                          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-medium text-muted-foreground">Bonus Cap (maks poin bonus)</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={editingBonusCap}
+                                onChange={(e) => setEditingBonusCap(Math.max(0, Math.min(50, parseInt(e.target.value) || 0)))}
+                                className="w-24 h-8 text-sm"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-medium text-muted-foreground">Status Kunci</Label>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditingLockStatus(!editingLockStatus)}
+                                className={`gap-1.5 text-xs h-8 ${
+                                  editingLockStatus
+                                    ? 'border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20'
+                                    : 'border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
+                                }`}
+                              >
+                                {editingLockStatus ? (
+                                  <><Lock className="size-3.5" /> Terkunci</>
+                                ) : (
+                                  <><Unlock className="size-3.5" /> Terbuka</>
+                                )}
+                              </Button>
+                            </div>
+
+                            {proj.status === 'planning' && !editingLockStatus && (
+                              <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40">
+                                <AlertCircle className="size-3 text-amber-500" />
+                                <span className="text-[10px] text-amber-700 dark:text-amber-400">
+                                  Kunci bobot sebelum mulai proyek
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Save / Cancel buttons */}
+                          <div className="flex items-center gap-2 pt-2">
+                            <Button
+                              size="sm"
+                              onClick={() => saveWeights(proj.id)}
+                              className="gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              <Save className="size-3.5" />
+                              Simpan Bobot
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={cancelEditing}
+                              className="gap-1.5 text-xs"
+                            >
+                              <X className="size-3.5" />
+                              Batal
+                            </Button>
+                            {proj.status === 'planning' && (
+                              <span className="text-[10px] text-muted-foreground ml-2">
+                                💡 Proyek masih planning — bobot dapat diubah kapanpun
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Rule reminder */}
+              <div className="mt-4 p-2.5 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/30 dark:bg-amber-950/10">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="size-4 text-amber-500 shrink-0 mt-0.5" />
+                  <div className="text-xs text-amber-700 dark:text-amber-400 space-y-0.5">
+                    <p className="font-medium">Aturan No Mid-Project Re-weighting</p>
+                    <p>Setelah proyek berstatus <strong>active</strong> dan bobot dikunci (🔒), perubahan bobot KPI tidak diizinkan. Pastikan bobot sudah tepat sebelum memulai proyek.</p>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
