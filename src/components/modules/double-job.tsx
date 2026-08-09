@@ -10,7 +10,7 @@ import {
   mockUsers,
   mockKPI,
 } from '@/lib/mock-data';
-import type { DoubleJob, DoubleJobStatus } from '@/lib/types';
+import type { DoubleJob, DoubleJobStatus, DoubleJobType } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -53,11 +53,34 @@ import {
   UserCheck,
   Briefcase,
   TrendingUp,
+  TestTube2,
+  Code2,
+  Flame,
 } from 'lucide-react';
 
 // ============================================================
 // Helper: Status badge for Double Job
 // ============================================================
+// ============================================================
+// Helper: Type badge for Double Job
+// ============================================================
+function DoubleJobTypeBadge({ type }: { type: DoubleJobType }) {
+  if (type === 'developer') {
+    return (
+      <Badge variant="outline" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800">
+        <Code2 className="size-3 mr-0.5" />
+        Developer
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="outline" className="bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+      <TestTube2 className="size-3 mr-0.5" />
+      QA
+    </Badge>
+  );
+}
+
 function DoubleJobStatusBadge({ status }: { status: DoubleJobStatus }) {
   const config: Record<DoubleJobStatus, { label: string; className: string }> = {
     requested: { label: 'Diminta', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
@@ -112,6 +135,7 @@ export function DoubleJobModule() {
   const [requestDialogOpen, setRequestDialogOpen] = useState(false);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [selectedTargetProjectId, setSelectedTargetProjectId] = useState('');
+  const [selectedDJType, setSelectedDJType] = useState<DoubleJobType>('developer');
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [processingAction, setProcessingAction] = useState<string | null>(null);
 
@@ -213,6 +237,7 @@ export function DoubleJobModule() {
       targetProjectId: targetProject.id,
       targetProjectName: targetProject.name,
       status: 'requested',
+      type: selectedDJType,
       kpiBonusPoints: kpiBonus,
       createdAt: new Date().toISOString().split('T')[0],
     };
@@ -221,6 +246,7 @@ export function DoubleJobModule() {
     setRequestDialogOpen(false);
     setSelectedEmployeeId('');
     setSelectedTargetProjectId('');
+    setSelectedDJType('developer');
   };
 
   // ============================================================
@@ -321,6 +347,26 @@ export function DoubleJobModule() {
                       {idleEmployees.length === 0 && (
                         <p className="text-xs text-muted-foreground italic">Tidak ada karyawan idle saat ini</p>
                       )}
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-emerald-700 dark:text-emerald-300">Tipe Double Job</Label>
+                      <Select value={selectedDJType} onValueChange={(v) => setSelectedDJType(v as DoubleJobType)}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Pilih tipe..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="developer">
+                            <span className="flex items-center gap-1.5">
+                              <Code2 className="size-3 text-emerald-500" /> Developer
+                            </span>
+                          </SelectItem>
+                          <SelectItem value="qa">
+                            <span className="flex items-center gap-1.5">
+                              <TestTube2 className="size-3 text-amber-500" /> QA — Support QA agar Sprint tetap dapat ditutup tepat waktu
+                            </span>
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div className="space-y-2">
                       <Label className="text-emerald-700 dark:text-emerald-300">Proyek Target</Label>
@@ -464,6 +510,7 @@ export function DoubleJobModule() {
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <DoubleJobStatusBadge status={dj.status} />
+                          <DoubleJobTypeBadge type={dj.type} />
                           <Badge variant="outline" className="bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300 border-teal-200 dark:border-teal-800 text-xs">
                             <Award className="size-3 mr-1" />
                             +{dj.kpiBonusPoints} KPI
@@ -704,6 +751,73 @@ export function DoubleJobModule() {
             </ul>
           </AlertDescription>
         </Alert>
+
+        {/* QA Overload Detection */}
+        <Card className="border-amber-200 dark:border-amber-800/50">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-amber-900 dark:text-amber-100">
+              <Flame className="size-5" />
+              Deteksi QA Overload
+            </CardTitle>
+            <CardDescription>Peringatan ketika tim QA mendekati atau melampaui WIP limit</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {(() => {
+              const activeProjectsWithQA = mockProjects
+                .filter(p => p.status === 'active')
+                .map(p => {
+                  const readyForQA = mockTickets.filter(t => t.projectId === p.id && t.status === 'ready_for_qa').length;
+                  const wipLimit = p.wipLimit ?? 3;
+                  const isOverloaded = readyForQA >= wipLimit;
+                  const isWarning = readyForQA >= wipLimit * 0.75;
+                  return { project: p, readyForQA, wipLimit, isOverloaded, isWarning };
+                })
+                .filter(p => p.isOverloaded || p.isWarning);
+
+              if (activeProjectsWithQA.length === 0) {
+                return (
+                  <div className="text-center py-4 text-muted-foreground">
+                    <CheckCircle className="size-6 mx-auto mb-1 text-emerald-500" />
+                    <p className="text-sm">Semua proyek dalam kapasitas QA normal</p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-3">
+                  {activeProjectsWithQA.map(({ project, readyForQA, wipLimit, isOverloaded, isWarning }) => (
+                    <div
+                      key={project.id}
+                      className={`p-3 rounded-lg border ${
+                        isOverloaded
+                          ? 'border-red-300 bg-red-50/40 dark:border-red-800/40 dark:bg-red-950/20'
+                          : 'border-amber-300 bg-amber-50/40 dark:border-amber-800/40 dark:bg-amber-950/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-medium">{project.name}</span>
+                        <Badge variant="outline" className={isOverloaded ? 'border-red-300 text-red-600 text-[10px]' : 'border-amber-300 text-amber-600 text-[10px]'}>
+                          {readyForQA} / {wipLimit}
+                        </Badge>
+                      </div>
+                      {isOverloaded ? (
+                        <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1">
+                          <Flame className="size-3" />
+                          Tim QA kelelahan — Pertimbangkan Double Job QA
+                        </p>
+                      ) : (
+                        <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                          <AlertTriangle className="size-3" />
+                          Mendekati WIP limit — Pantau beban QA
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -774,6 +888,7 @@ export function DoubleJobModule() {
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2">
                         <DoubleJobStatusBadge status={dj.status} />
+                        <DoubleJobTypeBadge type={dj.type} />
                         <span className="text-xs text-muted-foreground">{formatDate(dj.createdAt)}</span>
                       </div>
                       <div className="space-y-1">

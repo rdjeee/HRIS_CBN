@@ -15,6 +15,10 @@ import { useToast } from '@/hooks/use-toast';
 import type { User, UserRole } from '@/lib/types';
 
 const roleBadgeConfig: Record<UserRole, { label: string; className: string }> = {
+  direktur: {
+    label: 'Direktur',
+    className: 'bg-violet-100 text-violet-800 border-violet-300 dark:bg-violet-900/40 dark:text-violet-300 dark:border-violet-700',
+  },
   hrd: {
     label: 'HRD',
     className: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700',

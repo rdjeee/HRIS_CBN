@@ -1,0 +1,1052 @@
+     1→'use client';
+     2→
+     3→import React, { useMemo } from 'react';
+     4→import { motion } from 'framer-motion';
+     5→import {
+     6→  PieChart,
+     7→  Pie,
+     8→  Cell,
+     9→  BarChart,
+    10→  Bar,
+    11→  XAxis,
+    12→  YAxis,
+    13→  Tooltip,
+    14→  ResponsiveContainer,
+    15→} from 'recharts';
+    16→
+    17→// Data & Store
+    18→import {
+    19→  mockUsers,
+    20→  mockProjects,
+    21→  mockKPI,
+    22→  mockAttendance,
+    23→  mockBurnoutAlerts,
+    24→  mockDoubleJobs,
+    25→  mockIdleRecords,
+    26→  mockTickets,
+    27→  mockGeofences,
+    28→} from '@/lib/mock-data';
+    29→import { useAppStore } from '@/lib/store';
+    30→import type { UserRole, BurnoutAlert } from '@/lib/types';
+    31→
+    32→// shadcn/ui
+    33→import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+    34→import { Badge } from '@/components/ui/badge';
+    35→import { Progress } from '@/components/ui/progress';
+    36→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    37→import { Button } from '@/components/ui/button';
+    38→
+    39→// Lucide icons
+    40→import {
+    41→  Users,
+    42→  UserCheck,
+    43→  FolderKanban,
+    44→  TrendingUp,
+    45→  AlertTriangle,
+    46→  Clock,
+    47→  MapPin,
+    48→  CheckCircle2,
+    49→  XCircle,
+    50→  Settings,
+    51→  Shield,
+    52→  Zap,
+    53→  Activity,
+    54→  Briefcase,
+    55→  ListTodo,
+    56→  GitMerge,
+    57→  CalendarCheck,
+    58→  ArrowRight,
+    59→  Building2,
+    60→  Radio,
+    61→} from 'lucide-react';
+    62→
+    63→// ============================================================
+    64→// Animation variants
+    65→// ============================================================
+    66→
+    67→const containerVariants = {
+    68→  hidden: { opacity: 0 },
+    69→  visible: {
+    70→    opacity: 1,
+    71→    transition: { staggerChildren: 0.08 },
+    72→  },
+    73→};
+    74→
+    75→const cardVariants = {
+    76→  hidden: { opacity: 0, y: 20, scale: 0.97 },
+    77→  visible: {
+    78→    opacity: 1,
+    79→    y: 0,
+    80→    scale: 1,
+    81→    transition: { type: 'spring', stiffness: 260, damping: 20 },
+    82→  },
+    83→};
+    84→
+    85→// ============================================================
+    86→// Chart colors (emerald/teal palette)
+    87→// ============================================================
+    88→
+    89→const CHART_COLORS = {
+    90→  excellent: '#10b981', // emerald-500
+    91→  normal: '#14b8a6',    // teal-500
+    92→  bad: '#f59e0b',       // amber-500
+    93→  danger: '#ef4444',    // red-500
+    94→};
+    95→
+    96→const PIE_LABELS: Record<string, string> = {
+    97→  excellent: 'Sangat Baik',
+    98→  normal: 'Normal',
+    99→  bad: 'Terlambat',
+   100→  danger: 'Sangat Terlambat',
+   101→};
+   102→
+   103→// ============================================================
+   104→// Helper: risk level badge colors
+   105→// ============================================================
+   106→
+   107→function riskBadgeClass(level: BurnoutAlert['riskLevel']) {
+   108→  switch (level) {
+   109→    case 'high':
+   110→    case 'critical':
+   111→      return 'bg-red-100 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800';
+   112→    case 'medium':
+   113→      return 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800';
+   114→    case 'low':
+   115→      return 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800';
+   116→    default:
+   117→      return '';
+   118→  }
+   119→}
+   120→
+   121→function riskDotColor(level: BurnoutAlert['riskLevel']) {
+   122→  switch (level) {
+   123→    case 'high':
+   124→    case 'critical':
+   125→      return 'bg-red-500';
+   126→    case 'medium':
+   127→      return 'bg-amber-500';
+   128→    case 'low':
+   129→      return 'bg-emerald-500';
+   130→    default:
+   131→      return 'bg-gray-500';
+   132→  }
+   133→}
+   134→
+   135→// ============================================================
+   136→// Stat Card sub-component
+   137→// ============================================================
+   138→
+   139→interface StatCardProps {
+   140→  title: string;
+   141→  value: string | number;
+   142→  subtitle?: string;
+   143→  icon: React.ComponentType<{ className?: string }>;
+   144→  trend?: 'up' | 'down' | 'neutral';
+   145→  colorClass?: string;
+   146→  index?: number;
+   147→}
+   148→
+   149→function StatCard({ title, value, subtitle, icon: Icon, trend, colorClass, index = 0 }: StatCardProps) {
+   150→  return (
+   151→    <motion.div variants={cardVariants} custom={index}>
+   152→      <Card className="relative overflow-hidden border-emerald-200/60 dark:border-emerald-800/40 hover:shadow-md transition-shadow">
+   153→        <CardHeader className="flex flex-row items-center justify-between pb-2">
+   154→          <CardDescription className="text-sm font-medium">{title}</CardDescription>
+   155→          <div className={`flex items-center justify-center size-9 rounded-lg ${colorClass ?? 'bg-emerald-100 dark:bg-emerald-900/40'}`}>
+   156→            <Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
+   157→          </div>
+   158→        </CardHeader>
+   159→        <CardContent className="pt-0">
+   160→          <div className="flex items-baseline gap-2">
+   161→            <span className="text-2xl font-bold tracking-tight">{value}</span>
+   162→            {trend === 'up' && (
+   163→              <TrendingUp className="size-4 text-emerald-500" />
+   164→            )}
+   165→            {trend === 'down' && (
+   166→              <TrendingUp className="size-4 text-red-500 rotate-180" />
+   167→            )}
+   168→          </div>
+   169→          {subtitle && (
+   170→            <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
+   171→          )}
+   172→        </CardContent>
+   173→      </Card>
+   174→    </motion.div>
+   175→  );
+   176→}
+   177→
+   178→// ============================================================
+   179→// HRD Dashboard
+   180→// ============================================================
+   181→
+   182→function HRDDashboard() {
+   183→  // --- Computed stats ---
+   184→  const totalKaryawan = mockUsers.filter((u) => u.role === 'karyawan').length;
+   185→
+   186→  const todayStr = '2025-01-13'; // mock "today"
+   187→  const checkedInToday = mockAttendance.filter((a) => a.date === todayStr).length;
+   188→
+   189→  const activeProjects = mockProjects.filter((p) => p.status === 'active').length;
+   190→
+   191→  const avgKPI = useMemo(() => {
+   192→    if (mockKPI.length === 0) return 0;
+   193→    const sum = mockKPI.reduce((acc, k) => acc + k.totalScore, 0);
+   194→    return (sum / mockKPI.length).toFixed(1);
+   195→  }, []);
+   196→
+   197→  // --- Attendance pie chart data ---
+   198→  const attendancePieData = useMemo(() => {
+   199→    const todayRecords = mockAttendance.filter((a) => a.date === todayStr);
+   200→    const counts: Record<string, number> = { excellent: 0, normal: 0, bad: 0, danger: 0 };
+   201→    todayRecords.forEach((a) => {
+   202→      counts[a.category] = (counts[a.category] || 0) + 1;
+   203→    });
+   204→    return Object.entries(counts)
+   205→      .filter(([, v]) => v > 0)
+   206→      .map(([key, value]) => ({
+   207→        name: PIE_LABELS[key] ?? key,
+   208→        value,
+   209→        key,
+   210→      }));
+   211→  }, []);
+   212→
+   213→  // --- Team capacity ---
+   214→  const teamCapacity = useMemo(() => {
+   215→    const idle = mockIdleRecords.filter((r) => r.status === 'idle').length;
+   216→    const busy = mockIdleRecords.filter((r) => r.status === 'busy').length;
+   217→    const doubleJob = mockIdleRecords.filter((r) => r.status === 'double_job').length;
+   218→    return [
+   219→      { name: 'Idle', value: idle, fill: '#f59e0b' },
+   220→      { name: 'Busy', value: busy, fill: '#10b981' },
+   221→      { name: 'Double Job', value: doubleJob, fill: '#14b8a6' },
+   222→    ];
+   223→  }, []);
+   224→
+   225→  // --- Recent activity ---
+   226→  const recentActivity = useMemo(() => {
+   227→    const activities: { icon: React.ReactNode; text: string; time: string }[] = [];
+   228→
+   229→    // Check-ins today
+   230→    mockAttendance
+   231→      .filter((a) => a.date === todayStr)
+   232→      .forEach((a) => {
+   233→        const user = mockUsers.find((u) => u.id === a.userId);
+   234→        activities.push({
+   235→          icon: <MapPin className="size-3.5 text-emerald-500" />,
+   236→          text: `${user?.name ?? a.userId} check-in (${a.workMode.toUpperCase()})`,
+   237→          time: a.checkIn,
+   238→        });
+   239→      });
+   240→
+   241→    // Completed tickets
+   242→    mockTickets
+   243→      .filter((t) => t.status === 'done')
+   244→      .slice(0, 3)
+   245→      .forEach((t) => {
+   246→        activities.push({
+   247→          icon: <CheckCircle2 className="size-3.5 text-teal-500" />,
+   248→          text: `${t.assigneeName} menyelesaikan "${t.title}"`,
+   249→          time: t.updatedAt,
+   250→        });
+   251→      });
+   252→
+   253→    return activities.slice(0, 8);
+   254→  }, []);
+   255→
+   256→  return (
+   257→    <div className="space-y-6">
+   258→      {/* ===== Overview Stats ===== */}
+   259→      <motion.div
+   260→        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+   261→        variants={containerVariants}
+   262→        initial="hidden"
+   263→        animate="visible"
+   264→      >
+   265→        <StatCard
+   266→          title="Total Karyawan"
+   267→          value={totalKaryawan}
+   268→          subtitle="Semua karyawan terdaftar"
+   269→          icon={Users}
+   270→          trend="neutral"
+   271→          index={0}
+   272→        />
+   273→        <StatCard
+   274→          title="Karyawan Aktif"
+   275→          value={checkedInToday}
+   276→          subtitle={`Check-in hari ini (${todayStr})`}
+   277→          icon={UserCheck}
+   278→          trend="up"
+   279→          colorClass="bg-teal-100 dark:bg-teal-900/40"
+   280→          index={1}
+   281→        />
+   282→        <StatCard
+   283→          title="Proyek Aktif"
+   284→          value={activeProjects}
+   285→          subtitle="Proyek berjalan saat ini"
+   286→          icon={FolderKanban}
+   287→          trend="up"
+   288→          index={2}
+   289→        />
+   290→        <StatCard
+   291→          title="Rata-rata KPI"
+   292→          value={avgKPI}
+   293→          subtitle="Skor rata-rata semua karyawan"
+   294→          icon={TrendingUp}
+   295→          trend="up"
+   296→          colorClass="bg-emerald-100 dark:bg-emerald-900/40"
+   297→          index={3}
+   298→        />
+   299→      </motion.div>
+   300→
+   301→      {/* ===== Burnout Alert + Attendance Summary ===== */}
+   302→      <motion.div
+   303→        className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+   304→        variants={containerVariants}
+   305→        initial="hidden"
+   306→        animate="visible"
+   307→      >
+   308→        {/* Burnout Alert Panel */}
+   309→        <motion.div variants={cardVariants}>
+   310→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   311→            <CardHeader>
+   312→              <div className="flex items-center gap-2">
+   313→                <AlertTriangle className="size-5 text-amber-500" />
+   314→                <CardTitle className="text-base">Burnout Alert</CardTitle>
+   315→              </div>
+   316→              <CardDescription>Peringatan kelelahan karyawan</CardDescription>
+   317→            </CardHeader>
+   318→            <CardContent className="space-y-3">
+   319→              {mockBurnoutAlerts.map((alert) => (
+   320→                <div
+   321→                  key={alert.userId}
+   322→                  className="flex items-start gap-3 p-3 rounded-lg border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/30 dark:bg-emerald-950/10"
+   323→                >
+   324→                  <div className={`mt-0.5 size-2.5 rounded-full shrink-0 ${riskDotColor(alert.riskLevel)}`} />
+   325→                  <div className="flex-1 min-w-0">
+   326→                    <div className="flex items-center gap-2 mb-1">
+   327→                      <span className="text-sm font-medium truncate">{alert.userName}</span>
+   328→                      <Badge
+   329→                        variant="outline"
+   330→                        className={`text-[10px] px-1.5 py-0 ${riskBadgeClass(alert.riskLevel)}`}
+   331→                      >
+   332→                        {alert.riskLevel.toUpperCase()}
+   333→                      </Badge>
+   334→                    </div>
+   335→                    <p className="text-xs text-muted-foreground">
+   336→                      Overtime: {alert.overtimeRatio}x &middot; Double Job: {alert.doubleJobCount}
+   337→                    </p>
+   338→                    <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1 font-medium">
+   339→                      💡 {alert.recommendedAction}
+   340→                    </p>
+   341→                  </div>
+   342→                </div>
+   343→              ))}
+   344→            </CardContent>
+   345→          </Card>
+   346→        </motion.div>
+   347→
+   348→        {/* Attendance Summary Pie Chart */}
+   349→        <motion.div variants={cardVariants}>
+   350→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   351→            <CardHeader>
+   352→              <div className="flex items-center gap-2">
+   353→                <Clock className="size-5 text-teal-500" />
+   354→                <CardTitle className="text-base">Ringkasan Kehadiran Hari Ini</CardTitle>
+   355→              </div>
+   356→              <CardDescription>Distribusi kategori kehadiran</CardDescription>
+   357→            </CardHeader>
+   358→            <CardContent>
+   359→              <div className="h-52">
+   360→                <ResponsiveContainer width="100%" height="100%">
+   361→                  <PieChart>
+   362→                    <Pie
+   363→                      data={attendancePieData}
+   364→                      cx="50%"
+   365→                      cy="50%"
+   366→                      innerRadius={50}
+   367→                      outerRadius={80}
+   368→                      paddingAngle={3}
+   369→                      dataKey="value"
+   370→                      nameKey="name"
+   371→                      stroke="none"
+   372→                    >
+   373→                      {attendancePieData.map((entry) => (
+   374→                        <Cell
+   375→                          key={entry.key}
+   376→                          fill={CHART_COLORS[entry.key as keyof typeof CHART_COLORS] ?? '#6b7280'}
+   377→                        />
+   378→                      ))}
+   379→                    </Pie>
+   380→                    <Tooltip
+   381→                      contentStyle={{
+   382→                        backgroundColor: 'rgba(255,255,255,0.95)',
+   383→                        border: '1px solid #d1d5db',
+   384→                        borderRadius: '8px',
+   385→                        fontSize: '12px',
+   386→                      }}
+   387→                    />
+   388→                  </PieChart>
+   389→                </ResponsiveContainer>
+   390→              </div>
+   391→              <div className="flex flex-wrap justify-center gap-3 mt-2">
+   392→                {attendancePieData.map((entry) => (
+   393→                  <div key={entry.key} className="flex items-center gap-1.5">
+   394→                    <div
+   395→                      className="size-2.5 rounded-full"
+   396→                      style={{ backgroundColor: CHART_COLORS[entry.key as keyof typeof CHART_COLORS] }}
+   397→                    />
+   398→                    <span className="text-xs text-muted-foreground">
+   399→                      {entry.name} ({entry.value})
+   400→                    </span>
+   401→                  </div>
+   402→                ))}
+   403→              </div>
+   404→            </CardContent>
+   405→          </Card>
+   406→        </motion.div>
+   407→      </motion.div>
+   408→
+   409→      {/* ===== Recent Activity + Team Capacity ===== */}
+   410→      <motion.div
+   411→        className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+   412→        variants={containerVariants}
+   413→        initial="hidden"
+   414→        animate="visible"
+   415→      >
+   416→        {/* Recent Activity */}
+   417→        <motion.div variants={cardVariants}>
+   418→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   419→            <CardHeader>
+   420→              <div className="flex items-center gap-2">
+   421→                <Activity className="size-5 text-emerald-500" />
+   422→                <CardTitle className="text-base">Aktivitas Terbaru</CardTitle>
+   423→              </div>
+   424→              <CardDescription>Check-in & penyelesaian tugas terkini</CardDescription>
+   425→            </CardHeader>
+   426→            <CardContent>
+   427→              <div className="space-y-2 max-h-72 overflow-y-auto">
+   428→                {recentActivity.map((act, i) => (
+   429→                  <div
+   430→                    key={i}
+   431→                    className="flex items-center gap-3 py-1.5 px-2 rounded-md hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors"
+   432→                  >
+   433→                    <div className="shrink-0">{act.icon}</div>
+   434→                    <span className="text-sm flex-1 truncate">{act.text}</span>
+   435→                    <span className="text-[11px] text-muted-foreground shrink-0">{act.time}</span>
+   436→                  </div>
+   437→                ))}
+   438→              </div>
+   439→            </CardContent>
+   440→          </Card>
+   441→        </motion.div>
+   442→
+   443→        {/* Team Capacity */}
+   444→        <motion.div variants={cardVariants}>
+   445→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   446→            <CardHeader>
+   447→              <div className="flex items-center gap-2">
+   448→                <Users className="size-5 text-teal-500" />
+   449→                <CardTitle className="text-base">Kapasitas Tim</CardTitle>
+   450→              </div>
+   451→              <CardDescription>Distribusi status ketersediaan anggota</CardDescription>
+   452→            </CardHeader>
+   453→            <CardContent>
+   454→              <div className="h-44">
+   455→                <ResponsiveContainer width="100%" height="100%">
+   456→                  <BarChart data={teamCapacity} layout="vertical" margin={{ left: 10, right: 20 }}>
+   457→                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+   458→                    <YAxis
+   459→                      type="category"
+   460→                      dataKey="name"
+   461→                      width={80}
+   462→                      tick={{ fontSize: 12 }}
+   463→                    />
+   464→                    <Tooltip
+   465→                      contentStyle={{
+   466→                        backgroundColor: 'rgba(255,255,255,0.95)',
+   467→                        border: '1px solid #d1d5db',
+   468→                        borderRadius: '8px',
+   469→                        fontSize: '12px',
+   470→                      }}
+   471→                    />
+   472→                    <Bar dataKey="value" radius={[0, 6, 6, 0]}>
+   473→                      {teamCapacity.map((entry, idx) => (
+   474→                        <Cell key={idx} fill={entry.fill} />
+   475→                      ))}
+   476→                    </Bar>
+   477→                  </BarChart>
+   478→                </ResponsiveContainer>
+   479→              </div>
+   480→              <div className="flex flex-wrap justify-center gap-4 mt-3">
+   481→                <div className="flex items-center gap-1.5">
+   482→                  <div className="size-2.5 rounded-full bg-amber-500" />
+   483→                  <span className="text-xs text-muted-foreground">Idle</span>
+   484→                </div>
+   485→                <div className="flex items-center gap-1.5">
+   486→                  <div className="size-2.5 rounded-full bg-emerald-500" />
+   487→                  <span className="text-xs text-muted-foreground">Busy</span>
+   488→                </div>
+   489→                <div className="flex items-center gap-1.5">
+   490→                  <div className="size-2.5 rounded-full bg-teal-500" />
+   491→                  <span className="text-xs text-muted-foreground">Double Job</span>
+   492→                </div>
+   493→              </div>
+   494→            </CardContent>
+   495→          </Card>
+   496→        </motion.div>
+   497→      </motion.div>
+   498→    </div>
+   499→  );
+   500→}
+   501→
+   502→// ============================================================
+   503→// Karyawan Dashboard
+   504→// ============================================================
+   505→
+   506→function KaryawanDashboard() {
+   507→  const { currentUser } = useAppStore();
+   508→  const userId = currentUser?.id ?? '';
+   509→
+   510→  // --- My KPI ---
+   511→  const myKPI = useMemo(() => mockKPI.find((k) => k.userId === userId), [userId]);
+   512→
+   513→  // --- My Projects ---
+   514→  const myProjects = useMemo(
+   515→    () => mockProjects.filter((p) => p.memberIds.includes(userId)),
+   516→    [userId]
+   517→  );
+   518→
+   519→  // --- My Tasks (in_progress + todo) ---
+   520→  const myTasks = useMemo(
+   521→    () =>
+   522→      mockTickets.filter(
+   523→        (t) => t.assigneeId === userId && (t.status === 'in_progress' || t.status === 'todo')
+   524→      ),
+   525→    [userId]
+   526→  );
+   527→
+   528→  // --- Today's attendance ---
+   529→  const todayAttendance = useMemo(
+   530→    () => mockAttendance.find((a) => a.userId === userId && a.date === '2025-01-13'),
+   531→    [userId]
+   532→  );
+   533→
+   534→  // --- Active double jobs ---
+   535→  const myDoubleJobs = useMemo(
+   536→    () => mockDoubleJobs.filter((dj) => dj.employeeId === userId && dj.status === 'active'),
+   537→    [userId]
+   538→  );
+   539→
+   540→  // KPI score color
+   541→  const kpiScore = myKPI?.totalScore ?? 0;
+   542→  const kpiColor =
+   543→    kpiScore >= 90
+   544→      ? 'text-emerald-600 dark:text-emerald-400'
+   545→      : kpiScore >= 80
+   546→        ? 'text-teal-600 dark:text-teal-400'
+   547→        : kpiScore >= 70
+   548→          ? 'text-amber-600 dark:text-amber-400'
+   549→          : 'text-red-600 dark:text-red-400';
+   550→
+   551→  const kpiBarColor =
+   552→    kpiScore >= 90
+   553→      ? '[&>div]:bg-emerald-500'
+   554→      : kpiScore >= 80
+   555→        ? '[&>div]:bg-teal-500'
+   556→        : kpiScore >= 70
+   557→          ? '[&>div]:bg-amber-500'
+   558→          : '[&>div]:bg-red-500';
+   559→
+   560→  // Task priority badge
+   561→  function priorityBadge(priority: string) {
+   562→    const cls: Record<string, string> = {
+   563→      critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+   564→      high: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+   565→      medium: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
+   566→      low: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+   567→    };
+   568→    return cls[priority] ?? '';
+   569→  }
+   570→
+   571→  function statusBadge(status: string) {
+   572→    const cls: Record<string, string> = {
+   573→      in_progress: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
+   574→      todo: 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400',
+   575→    };
+   576→    return cls[status] ?? '';
+   577→  }
+   578→
+   579→  return (
+   580→    <div className="space-y-6">
+   581→      {/* ===== My KPI + Attendance Status ===== */}
+   582→      <motion.div
+   583→        className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+   584→        variants={containerVariants}
+   585→        initial="hidden"
+   586→        animate="visible"
+   587→      >
+   588→        {/* My KPI Score */}
+   589→        <motion.div variants={cardVariants}>
+   590→          <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   591→            <CardHeader>
+   592→              <div className="flex items-center gap-2">
+   593→                <TrendingUp className="size-5 text-emerald-500" />
+   594→                <CardTitle className="text-base">Skor KPI Saya</CardTitle>
+   595→              </div>
+   596→              <CardDescription>Periode {myKPI?.period ?? '-'}</CardDescription>
+   597→            </CardHeader>
+   598→            <CardContent className="space-y-4">
+   599→              {myKPI ? (
+   600→                <>
+   601→                  <div className="flex items-baseline gap-2">
+   602→                    <span className={`text-4xl font-bold ${kpiColor}`}>{myKPI.totalScore}</span>
+   603→                    <span className="text-sm text-muted-foreground">/ 100</span>
+   604→                    <TrendingUp className="size-4 text-emerald-500 ml-auto" />
+   605→                  </div>
+   606→                  <Progress value={myKPI.totalScore} className={`h-3 ${kpiBarColor}`} />
+   607→                  <div className="grid grid-cols-2 gap-2 text-xs">
+   608→                    <div className="space-y-1">
+   609→                      <div className="flex justify-between text-muted-foreground">
+   610→                        <span>Kualitas</span><span className="font-medium text-foreground">{myKPI.qualityScore}</span>
+   611→                      </div>
+   612→                      <div className="flex justify-between text-muted-foreground">
+   613→                        <span>Pengiriman</span><span className="font-medium text-foreground">{myKPI.deliveryScore}</span>
+   614→                      </div>
+   615→                    </div>
+   616→                    <div className="space-y-1">
+   617→                      <div className="flex justify-between text-muted-foreground">
+   618→                        <span>Kolaborasi</span><span className="font-medium text-foreground">{myKPI.collaborationScore}</span>
+   619→                      </div>
+   620→                      <div className="flex justify-between text-muted-foreground">
+   621→                        <span>Kehadiran</span><span className="font-medium text-foreground">{myKPI.attendanceScore}</span>
+   622→                      </div>
+   623→                    </div>
+   624→                  </div>
+   625→                  {myKPI.burnoutIndex > 40 && (
+   626→                    <div className="flex items-center gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800">
+   627→                      <AlertTriangle className="size-3.5 text-amber-500 shrink-0" />
+   628→                      <span className="text-xs text-amber-700 dark:text-amber-400">Burnout Index: {myKPI.burnoutIndex}%</span>
+   629→                    </div>
+   630→                  )}
+   631→                </>
+   632→              ) : (
+   633→                <p className="text-sm text-muted-foreground">Belum ada data KPI</p>
+   634→              )}
+   635→            </CardContent>
+   636→          </Card>
+   637→        </motion.div>
+   638→
+   639→        {/* Attendance Status */}
+   640→        <motion.div variants={cardVariants}>
+   641→          <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   642→            <CardHeader>
+   643→              <div className="flex items-center gap-2">
+   644→                <CalendarCheck className="size-5 text-teal-500" />
+   645→                <CardTitle className="text-base">Status Kehadiran Hari Ini</CardTitle>
+   646→              </div>
+   647→              <CardDescription>13 Januari 2025</CardDescription>
+   648→            </CardHeader>
+   649→            <CardContent>
+   650→              {todayAttendance ? (
+   651→                <div className="space-y-3">
+   652→                  <div className="flex items-center gap-3">
+   653→                    <div className={`size-10 rounded-full flex items-center justify-center ${
+   654→                      todayAttendance.category === 'excellent'
+   655→                        ? 'bg-emerald-100 dark:bg-emerald-900/40'
+   656→                        : todayAttendance.category === 'normal'
+   657→                          ? 'bg-teal-100 dark:bg-teal-900/40'
+   658→                          : todayAttendance.category === 'bad'
+   659→                            ? 'bg-amber-100 dark:bg-amber-900/40'
+   660→                            : 'bg-red-100 dark:bg-red-900/40'
+   661→                    }`}>
+   662→                      {todayAttendance.category === 'excellent' || todayAttendance.category === 'normal' ? (
+   663→                        <CheckCircle2 className={`size-5 ${
+   664→                          todayAttendance.category === 'excellent'
+   665→                            ? 'text-emerald-600 dark:text-emerald-400'
+   666→                            : 'text-teal-600 dark:text-teal-400'
+   667→                        }`} />
+   668→                      ) : (
+   669→                        <XCircle className="size-5 text-red-600 dark:text-red-400" />
+   670→                      )}
+   671→                    </div>
+   672→                    <div>
+   673→                      <Badge
+   674→                        variant="outline"
+   675→                        className={`text-xs ${
+   676→                          todayAttendance.category === 'excellent'
+   677→                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+   678→                            : todayAttendance.category === 'normal'
+   679→                              ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
+   680→                              : todayAttendance.category === 'bad'
+   681→                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+   682→                                : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+   683→                        }`}
+   684→                      >
+   685→                        {PIE_LABELS[todayAttendance.category]}
+   686→                      </Badge>
+   687→                    </div>
+   688→                  </div>
+   689→                  <div className="grid grid-cols-2 gap-2 text-xs">
+   690→                    <div className="flex justify-between text-muted-foreground">
+   691→                      <span>Check-in</span>
+   692→                      <span className="font-medium text-foreground">{todayAttendance.checkIn}</span>
+   693→                    </div>
+   694→                    <div className="flex justify-between text-muted-foreground">
+   695→                      <span>Mode</span>
+   696→                      <span className="font-medium text-foreground">{todayAttendance.workMode.toUpperCase()}</span>
+   697→                    </div>
+   698→                    {todayAttendance.isWithinGeofence !== undefined && (
+   699→                      <div className="flex justify-between text-muted-foreground">
+   700→                        <span>Geofence</span>
+   701→                        <span className={`font-medium ${todayAttendance.isWithinGeofence ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+   702→                          {todayAttendance.isWithinGeofence ? '✓ Di dalam' : '✗ Di luar'}
+   703→                        </span>
+   704→                      </div>
+   705→                    )}
+   706→                    {todayAttendance.lateReason && (
+   707→                      <div className="col-span-2 text-muted-foreground">
+   708→                        <span>Alasan: </span>
+   709→                        <span className="font-medium text-foreground">{todayAttendance.lateReason}</span>
+   710→                      </div>
+   711→                    )}
+   712→                  </div>
+   713→                </div>
+   714→              ) : (
+   715→                <div className="flex flex-col items-center justify-center py-6 text-center">
+   716→                  <Clock className="size-8 text-muted-foreground/40 mb-2" />
+   717→                  <p className="text-sm text-muted-foreground">Belum check-in hari ini</p>
+   718→                </div>
+   719→              )}
+   720→            </CardContent>
+   721→          </Card>
+   722→        </motion.div>
+   723→      </motion.div>
+   724→
+   725→      {/* ===== My Projects + My Tasks ===== */}
+   726→      <motion.div
+   727→        className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+   728→        variants={containerVariants}
+   729→        initial="hidden"
+   730→        animate="visible"
+   731→      >
+   732→        {/* My Projects */}
+   733→        <motion.div variants={cardVariants}>
+   734→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   735→            <CardHeader>
+   736→              <div className="flex items-center gap-2">
+   737→                <Briefcase className="size-5 text-emerald-500" />
+   738→                <CardTitle className="text-base">Proyek Saya</CardTitle>
+   739→              </div>
+   740→              <CardDescription>{myProjects.length} proyek aktif</CardDescription>
+   741→            </CardHeader>
+   742→            <CardContent>
+   743→              <div className="space-y-3 max-h-72 overflow-y-auto">
+   744→                {myProjects.map((proj) => (
+   745→                  <div
+   746→                    key={proj.id}
+   747→                    className="flex items-start gap-3 p-3 rounded-lg border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/20 dark:bg-emerald-950/5 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10 transition-colors"
+   748→                  >
+   749→                    <div className="flex items-center justify-center size-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 shrink-0 mt-0.5">
+   750→                      <FolderKanban className="size-4 text-emerald-600 dark:text-emerald-400" />
+   751→                    </div>
+   752→                    <div className="flex-1 min-w-0">
+   753→                      <p className="text-sm font-medium truncate">{proj.name}</p>
+   754→                      <div className="flex items-center gap-2 mt-1">
+   755→                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400">
+   756→                          {proj.methodology.toUpperCase()}
+   757→                        </Badge>
+   758→                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${
+   759→                          proj.status === 'active'
+   760→                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+   761→                            : 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400'
+   762→                        }`}>
+   763→                          {proj.status}
+   764→                        </Badge>
+   765→                      </div>
+   766→                      <p className="text-[11px] text-muted-foreground mt-1">
+   767→                        Deadline: {proj.deadline} &middot; {proj.memberIds.length} anggota
+   768→                      </p>
+   769→                    </div>
+   770→                  </div>
+   771→                ))}
+   772→                {myProjects.length === 0 && (
+   773→                  <p className="text-sm text-muted-foreground text-center py-4">Tidak ada proyek</p>
+   774→                )}
+   775→              </div>
+   776→            </CardContent>
+   777→          </Card>
+   778→        </motion.div>
+   779→
+   780→        {/* My Tasks */}
+   781→        <motion.div variants={cardVariants}>
+   782→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   783→            <CardHeader>
+   784→              <div className="flex items-center gap-2">
+   785→                <ListTodo className="size-5 text-teal-500" />
+   786→                <CardTitle className="text-base">Tugas Saya</CardTitle>
+   787→              </div>
+   788→              <CardDescription>{myTasks.length} tugas aktif (In Progress + Todo)</CardDescription>
+   789→            </CardHeader>
+   790→            <CardContent>
+   791→              <div className="space-y-2 max-h-72 overflow-y-auto">
+   792→                {myTasks.map((task) => {
+   793→                  const proj = mockProjects.find((p) => p.id === task.projectId);
+   794→                  return (
+   795→                    <div
+   796→                      key={task.id}
+   797→                      className="flex items-start gap-3 p-2.5 rounded-lg border border-emerald-100 dark:border-emerald-900/30 hover:bg-emerald-50/40 dark:hover:bg-emerald-900/10 transition-colors"
+   798→                    >
+   799→                      <div className="flex-1 min-w-0">
+   800→                        <p className="text-sm font-medium truncate">{task.title}</p>
+   801→                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+   802→                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${statusBadge(task.status)}`}>
+   803→                            {task.status === 'in_progress' ? 'In Progress' : 'Todo'}
+   804→                          </Badge>
+   805→                          <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${priorityBadge(task.priority)}`}>
+   806→                            {task.priority}
+   807→                          </Badge>
+   808→                          {proj && (
+   809→                            <span className="text-[10px] text-muted-foreground">{proj.name}</span>
+   810→                          )}
+   811→                        </div>
+   812→                      </div>
+   813→                      <ArrowRight className="size-3.5 text-muted-foreground/50 shrink-0 mt-1" />
+   814→                    </div>
+   815→                  );
+   816→                })}
+   817→                {myTasks.length === 0 && (
+   818→                  <p className="text-sm text-muted-foreground text-center py-4">Tidak ada tugas aktif</p>
+   819→                )}
+   820→              </div>
+   821→            </CardContent>
+   822→          </Card>
+   823→        </motion.div>
+   824→      </motion.div>
+   825→
+   826→      {/* ===== Double Job Status ===== */}
+   827→      <motion.div
+   828→        variants={containerVariants}
+   829→        initial="hidden"
+   830→        animate="visible"
+   831→      >
+   832→        <motion.div variants={cardVariants}>
+   833→          <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   834→            <CardHeader>
+   835→              <div className="flex items-center gap-2">
+   836→                <GitMerge className="size-5 text-teal-500" />
+   837→                <CardTitle className="text-base">Status Double Job</CardTitle>
+   838→              </div>
+   839→              <CardDescription>
+   840→                {myDoubleJobs.length > 0 ? `${myDoubleJobs.length} double job aktif` : 'Tidak ada double job aktif'}
+   841→              </CardDescription>
+   842→            </CardHeader>
+   843→            <CardContent>
+   844→              {myDoubleJobs.length > 0 ? (
+   845→                <div className="space-y-3">
+   846→                  {myDoubleJobs.map((dj) => (
+   847→                    <div
+   848→                      key={dj.id}
+   849→                      className="flex items-center gap-4 p-3 rounded-lg border border-teal-100 dark:border-teal-900/30 bg-teal-50/20 dark:bg-teal-950/5"
+   850→                    >
+   851→                      <div className="flex items-center justify-center size-10 rounded-lg bg-teal-100 dark:bg-teal-900/40 shrink-0">
+   852→                        <GitMerge className="size-5 text-teal-600 dark:text-teal-400" />
+   853→                      </div>
+   854→                      <div className="flex-1 min-w-0">
+   855→                        <p className="text-sm font-medium">
+   856→                          {dj.sourceProjectName}
+   857→                          <ArrowRight className="inline size-3 mx-1.5 text-muted-foreground" />
+   858→                          {dj.targetProjectName}
+   859→                        </p>
+   860→                        <p className="text-xs text-muted-foreground mt-0.5">
+   861→                          Bonus KPI: +{dj.kpiBonusPoints} poin &middot; Sejak: {dj.createdAt}
+   862→                        </p>
+   863→                      </div>
+   864→                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+   865→                        AKTIF
+   866→                      </Badge>
+   867→                    </div>
+   868→                  ))}
+   869→                </div>
+   870→              ) : (
+   871→                <div className="flex flex-col items-center justify-center py-4 text-center">
+   872→                  <GitMerge className="size-8 text-muted-foreground/30 mb-2" />
+   873→                  <p className="text-sm text-muted-foreground">Tidak ada double job saat ini</p>
+   874→                </div>
+   875→              )}
+   876→            </CardContent>
+   877→          </Card>
+   878→        </motion.div>
+   879→      </motion.div>
+   880→    </div>
+   881→  );
+   882→}
+   883→
+   884→// ============================================================
+   885→// Super Admin Dashboard
+   886→// ============================================================
+   887→
+   888→function SuperAdminDashboard() {
+   889→  const { setActiveModule } = useAppStore();
+   890→
+   891→  const totalUsers = mockUsers.length;
+   892→  const totalProjects = mockProjects.length;
+   893→  const totalGeofences = mockGeofences.length;
+   894→  const activeGeofences = mockGeofences.filter((g) => g.isActive);
+   895→
+   896→  return (
+   897→    <div className="space-y-6">
+   898→      {/* ===== System Overview Stats ===== */}
+   899→      <motion.div
+   900→        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+   901→        variants={containerVariants}
+   902→        initial="hidden"
+   903→        animate="visible"
+   904→      >
+   905→        <StatCard
+   906→          title="Total Pengguna"
+   907→          value={totalUsers}
+   908→          subtitle="Semua pengguna terdaftar"
+   909→          icon={Users}
+   910→          index={0}
+   911→        />
+   912→        <StatCard
+   913→          title="Total Proyek"
+   914→          value={totalProjects}
+   915→          subtitle="Semua proyek dalam sistem"
+   916→          icon={FolderKanban}
+   917→          colorClass="bg-teal-100 dark:bg-teal-900/40"
+   918→          index={1}
+   919→        />
+   920→        <StatCard
+   921→          title="Konfigurasi Geofence"
+   922→          value={totalGeofences}
+   923→          subtitle="Lokasi geofence terdaftar"
+   924→          icon={Radio}
+   925→          index={2}
+   926→        />
+   927→        <StatCard
+   928→          title="Sistem Aktif"
+   929→          value="✓"
+   930→          subtitle="Semua layanan berjalan normal"
+   931→          icon={Zap}
+   932→          colorClass="bg-emerald-100 dark:bg-emerald-900/40"
+   933→          trend="up"
+   934→          index={3}
+   935→        />
+   936→      </motion.div>
+   937→
+   938→      {/* ===== Geofence Status + Quick Settings ===== */}
+   939→      <motion.div
+   940→        className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+   941→        variants={containerVariants}
+   942→        initial="hidden"
+   943→        animate="visible"
+   944→      >
+   945→        {/* Geofence Status */}
+   946→        <motion.div variants={cardVariants}>
+   947→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   948→            <CardHeader>
+   949→              <div className="flex items-center gap-2">
+   950→                <MapPin className="size-5 text-emerald-500" />
+   951→                <CardTitle className="text-base">Status Geofence</CardTitle>
+   952→              </div>
+   953→              <CardDescription>Lokasi geofence aktif perusahaan</CardDescription>
+   954→            </CardHeader>
+   955→            <CardContent className="space-y-3">
+   956→              {activeGeofences.map((gf) => (
+   957→                <div
+   958→                  key={gf.id}
+   959→                  className="flex items-start gap-3 p-3 rounded-lg border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/20 dark:bg-emerald-950/5"
+   960→                >
+   961→                  <div className="flex items-center justify-center size-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 shrink-0">
+   962→                    <Building2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+   963→                  </div>
+   964→                  <div className="flex-1 min-w-0">
+   965→                    <p className="text-sm font-medium">{gf.name}</p>
+   966→                    <p className="text-xs text-muted-foreground mt-0.5">
+   967→                      {gf.latitude.toFixed(4)}, {gf.longitude.toFixed(4)} &middot; Radius: {gf.radiusMeters}m
+   968→                    </p>
+   969→                  </div>
+   970→                  <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 shrink-0">
+   971→                    AKTIF
+   972→                  </Badge>
+   973→                </div>
+   974→              ))}
+   975→              {activeGeofences.length === 0 && (
+   976→                <p className="text-sm text-muted-foreground text-center py-4">Tidak ada geofence aktif</p>
+   977→              )}
+   978→            </CardContent>
+   979→          </Card>
+   980→        </motion.div>
+   981→
+   982→        {/* Quick Settings Access */}
+   983→        <motion.div variants={cardVariants}>
+   984→          <Card className="border-emerald-200/60 dark:border-emerald-800/40 h-full">
+   985→            <CardHeader>
+   986→              <div className="flex items-center gap-2">
+   987→                <Shield className="size-5 text-teal-500" />
+   988→                <CardTitle className="text-base">Akses Cepat Admin</CardTitle>
+   989→              </div>
+   990→              <CardDescription>Navigasi cepat ke pengaturan sistem</CardDescription>
+   991→            </CardHeader>
+   992→            <CardContent className="space-y-3">
+   993→              <Button
+   994→                onClick={() => setActiveModule('settings')}
+   995→                className="w-full justify-start gap-3 bg-emerald-600 hover:bg-emerald-700 text-white dark:bg-emerald-700 dark:hover:bg-emerald-600"
+   996→              >
+   997→                <Settings className="size-4" />
+   998→                Pengaturan Sistem
+   999→                <ArrowRight className="size-3.5 ml-auto" />
+  1000→              </Button>
+  1001→              <Button
+  1002→                onClick={() => setActiveModule('attendance')}
+  1003→                variant="outline"
+  1004→                className="w-full justify-start gap-3 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+  1005→              >
+  1006→                <MapPin className="size-4" />
+  1007→                Manajemen Geofence
+  1008→                <ArrowRight className="size-3.5 ml-auto" />
+  1009→              </Button>
+  1010→              <Button
+  1011→                onClick={() => setActiveModule('team')}
+  1012→                variant="outline"
+  1013→                className="w-full justify-start gap-3 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+  1014→              >
+  1015→                <Users className="size-4" />
+  1016→                Manajemen Pengguna
+  1017→                <ArrowRight className="size-3.5 ml-auto" />
+  1018→              </Button>
+  1019→              <div className="pt-3 mt-3 border-t border-emerald-100 dark:border-emerald-900/30">
+  1020→                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+  1021→                  <div className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+  1022→                  <span>Sistem berjalan normal &middot; Semua layanan aktif</span>
+  1023→                </div>
+  1024→              </div>
+  1025→            </CardContent>
+  1026→          </Card>
+  1027→        </motion.div>
+  1028→      </motion.div>
+  1029→    </div>
+  1030→  );
+  1031→}
+  1032→
+  1033→// ============================================================
+  1034→// Main DashboardModule
+  1035→// ============================================================
+  1036→
+  1037→export function DashboardModule() {
+  1038→  const { currentUser } = useAppStore();
+  1039→  const role = currentUser?.role ?? 'karyawan';
+  1040→
+  1041→  switch (role) {
+  1042→    case 'hrd':
+  1043→      return <HRDDashboard />;
+  1044→    case 'karyawan':
+  1045→      return <KaryawanDashboard />;
+  1046→    case 'super_admin':
+  1047→      return <SuperAdminDashboard />;
+  1048→    default:
+  1049→      return <KaryawanDashboard />;
+  1050→  }
+  1051→}
+  1052→

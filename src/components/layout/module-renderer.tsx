@@ -4,7 +4,7 @@ import type { ModuleKey } from '@/lib/types';
 import { DashboardModule } from '@/components/modules/dashboard';
 import { AttendanceModule } from '@/components/modules/attendance';
 import { ProjectsModule } from '@/components/modules/projects';
-import { KPIModule } from '@/components/modules/kpi';
+import KPIModule from '@/components/modules/kpi';
 import { DoubleJobModule } from '@/components/modules/double-job';
 import { TeamModule } from '@/components/modules/team';
 import { ExceptionsModule } from '@/components/modules/exceptions';

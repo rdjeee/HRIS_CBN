@@ -1,224 +1,152 @@
 ---
-Task ID: 1
+Task ID: u1-u2
 Agent: Main Coordinator
-Task: Project structure exploration and setup
+Task: Update types, store, and mock-data with new roles and features
 
 Work Log:
-- Explored existing Next.js 16 project structure
-- Identified all available shadcn/ui components
-- Confirmed package.json dependencies (zustand, dnd-kit, recharts, framer-motion, etc.)
-- Read existing configuration files (Caddyfile, prisma schema, tailwind config)
+- Added 'direktur' to UserRole type
+- Added KaryawanSubRole type (backend_developer, frontend_developer, qa, technical_leader, etc.)
+- Added KPIWeights interface and kpiWeights/kpiWeightsLocked/bonusCap to Project
+- Added TicketLabel type and labels array to Ticket
+- Added DoubleJobType ('developer'|'qa') to DoubleJob
+- Added 'qa_overload' to HandoverTrigger
+- Added subRole, reporterId, reporterName, isSelfAssigned, slaHours to Ticket
+- Added Dr. Ahmad Fauzi (Direktur) and Kartika Sari (Senior QA) to mockUsers
+- Added QA Double Job and qa_overload handover records
+- Updated all mockProjects with kpiWeights and bonusCap
+- Updated all mockTickets with labels, reporterId, reporterName
+- Added direktur credentials to demoCredentials
 
 Stage Summary:
-- Project is Next.js 16 with App Router, TypeScript, Tailwind CSS 4
-- All shadcn/ui components are pre-installed
-- Key packages available: zustand, @dnd-kit, recharts, framer-motion, @tanstack/react-table
+- 4 roles: Direktur, HRD, Karyawan, Super Admin
+- Karyawan sub-roles: Backend Dev, Frontend Dev, QA, Technical Leader, UI/UX, DevOps
+- KPI weight locking at project level
+- QA Double Job support
+- Pull System fields on tickets
 
 ---
-Task ID: 2
+Task ID: u3
+Agent: Subagent
+Task: Update Login with Direktur role
+
+Work Log:
+- Added direktur to roleBadgeConfig with violet/purple badge
+- Demo credentials now show 4 entries including Direktur
+
+Stage Summary:
+- Login supports 4 roles with proper badge colors
+
+---
+Task ID: u4
+Agent: Subagent
+Task: Update Dashboard with Direktur executive view
+
+Work Log:
+- Added DirekturDashboard with executive summary cards
+- Project Health Overview with KPI weights and lock status
+- KPI Performance Chart (grouped bar chart)
+- Talent Skill Distribution
+- Burnout Risk Summary
+- Updated HRD view with KPI Weights Configuration section
+- Updated Karyawan view with subRole badges
+
+Stage Summary:
+- Direktur sees high-level executive dashboard
+- HRD sees KPI weight management
+- Karyawan sees sub-role specific info
+
+---
+Task ID: u5
+Agent: Subagent
+Task: Update Projects with KPI weights, Pull System, ticket labels
+
+Work Log:
+- Added KPI Weight display in project cards and detail
+- Added ticket labels with colored badges
+- Added reporter display on tickets
+- Added SLA indicator (SLA Terlampaui badge)
+- Added Pull System hint in To Do column
+- Added SubRoleBadge component
+- Added ticket creation dialog with label checkboxes
+
+Stage Summary:
+- Projects show KPI weights per project
+- Tickets show labels, reporter, SLA status
+- Pull System hints displayed
+
+---
+Task ID: u6
+Agent: Subagent
+Task: Update KPI with weighted formula
+
+Work Log:
+- Added KPI Weighted Formula display
+- Added Project-Level Weight Locking Dashboard
+- Added weighted KPI calculation per project
+- Added Psychological Safety explanation
+- Added Project-Specific Context Examples
+- Added Direktur view with high-level overview
+
+Stage Summary:
+- Full weighted KPI formula: (S_Q × W_Q) + (S_S × W_S) + (S_D × W_D) + P_Bonus
+- Weight locking with immutable badge
+- No Mid-Project Re-weighting rule
+
+---
+Task ID: u7-u9
+Agent: Subagent
+Task: Update Team, Double-Job, Exceptions modules
+
+Work Log:
+- Team: Added QA Double Job Scenario panel
+- Team: Updated Technical Leader as TEMPORER attribute
+- Team: Added Project History panel for HRD
+- Team: Added Wewenang Pembuatan Tiket explanation
+- Double-Job: Added DoubleJobType badge (Developer/QA)
+- Double-Job: Added QA Overload Detection
+- Exceptions: Added QA Overload Handover scenario
+- Exceptions: Added Pull System Enforcement explanation
+
+Stage Summary:
+- QA Double Job fully supported
+- Technical Leader clearly shown as temporer
+- Pull System enforcement documented
+
+---
+Task ID: u10
+Agent: Subagent
+Task: Update Settings with KPI weight config and role mapping
+
+Work Log:
+- Added KPI Weight Configuration Dashboard
+- Added Role & Authorization Mapping section
+- Added Sub-Role Management section
+- Updated User Management Table with subRole column
+- Restructured into 5-tab layout
+
+Stage Summary:
+- Complete Pemetaan Otorisasi for all 5 roles
+- Sub-roles clearly documented
+- KPI weight editing for planning projects
+
+---
+Task ID: u11
 Agent: Main Coordinator
-Task: Build TypeScript types, Zustand store, and mock data foundation
+Task: Final build and verification
 
 Work Log:
-- Created /src/lib/types.ts with all type definitions for the 10 HRIS modules
-- Created /src/lib/store.ts with Zustand store for auth, navigation, UI state, notifications
-- Created /src/lib/mock-data.ts with comprehensive mock data for all modules
-- Defined demo credentials for 3 roles (HRD, Karyawan, Super Admin)
-
-Stage Summary:
-- Type system covers: User, Attendance, Project, Sprint, Ticket, KPI, DoubleJob, Handover, Geofence, Burnout
-- Store includes persist middleware for auth persistence
-- Mock data includes 10 users, 10 attendance records, 5 projects, 5 sprints, 17 tickets, 7 KPI records
-
----
-Task ID: 3-a
-Agent: Subagent (full-stack-developer)
-Task: Build Login page with role selection
-
-Work Log:
-- Created /src/components/modules/login.tsx
-- Professional design with emerald/teal gradient background
-- Demo credentials in collapsible section with role badges
-- framer-motion entrance animations
-- Form validation and error toast
-
-Stage Summary:
-- Login page with 3 role options (HRD, Karyawan, Super Admin)
-- Validates against demoCredentials from mock-data
-
----
-Task ID: 3-b
-Agent: Subagent (full-stack-developer)
-Task: Build Main Layout with Sidebar navigation
-
-Work Log:
-- Created /src/components/layout/app-layout.tsx
-- Created /src/components/layout/module-renderer.tsx
-- Sidebar with company branding, role-based navigation, user info
-- Top header bar with module title, notifications, logout
-
-Stage Summary:
-- Responsive sidebar with collapsible icon mode
-- Role-based navigation items filtered by getNavItems()
-
----
-Task ID: 3-c
-Agent: Subagent (full-stack-developer)
-Task: Build Dashboard module (role-based)
-
-Work Log:
-- Created /src/components/modules/dashboard.tsx
-- HRD view: stats, burnout alerts, attendance chart, team capacity
-- Karyawan view: personal KPI, projects, tasks, attendance
-- Super Admin view: system overview, geofence status, quick settings
-
-Stage Summary:
-- Role-based dashboard with recharts PieChart and BarChart
-- framer-motion staggered animations
-
----
-Task ID: 4-a
-Agent: Subagent (full-stack-developer)
-Task: Build Attendance module with geofencing simulation
-
-Work Log:
-- Created /src/components/modules/attendance.tsx
-- Live clock, work mode selector (WFO/WFA/SPPD)
-- Time categorization (Excellent/Normal/Bad/Danger)
-- Late reason dialog for Bad/Danger categories
-- Attendance history table with filters
-- Geofence status and SPPD ETA simulation
-
-Stage Summary:
-- Full attendance system simulation with all 3 work modes
-- Bad/Danger categories require late reason before check-in accepted
-
----
-Task ID: 4-b
-Agent: Subagent (full-stack-developer)
-Task: Build Project Management module (Scrum/Kanban boards)
-
-Work Log:
-- Created /src/components/modules/projects.tsx
-- Project list view with methodology/status badges
-- Scrum board with sprint info and 5 columns
-- Kanban board with WIP limit monitoring
-- Ticket detail dialog with role-based actions
-- SDLC methodology selector with auto-recommendation
-- Project creation dialog
-
-Stage Summary:
-- Full Scrum/Kanban board implementation
-- SDLC recommendation: Scrum for >1 month, Kanban for <3-4 weeks
-- Carryover, Change Request, Technical Debt indicators
-
----
-Task ID: 4-c
-Agent: Subagent (full-stack-developer)
-Task: Build KPI Assessment module
-
-Work Log:
-- Created /src/components/modules/kpi.tsx
-- HRD view: KPI overview, burnout alerts, distribution chart
-- Karyawan view: personal KPI with RadarChart, trend
-- KPI detail dialog with full breakdown
-- Quality of Delivery explanation (automated testing based)
-
-Stage Summary:
-- RadarChart for KPI dimension comparison
-- Burnout index with visual indicators
-- Score distribution BarChart
-
----
-Task ID: 5-a
-Agent: Subagent (full-stack-developer)
-Task: Build Double Job & Idle management module
-
-Work Log:
-- Created /src/components/modules/double-job.tsx
-- Double job overview, request panel, approval workflow
-- Idle employee monitor, technical debt queue
-- Protection mechanism info
-
-Stage Summary:
-- Full double job management with KPI bonus tracking
-- Team Lead approval required before double job activation
-
----
-Task ID: 5-b
-Agent: Subagent (full-stack-developer)
-Task: Build Team Leadership & Co-Assignee module
-
-Work Log:
-- Created /src/components/modules/team.tsx
-- Team overview, team lead management, co-assignee panel
-- Blocker escalation, handover scenarios, KPI fairness
-
-Stage Summary:
-- "Satu Jalur Komando" principle enforced
-- KPI fairness: full points for PIC, bonus for Co-Assignee, no penalty for sick
-
----
-Task ID: 5-c
-Agent: Subagent (full-stack-developer)
-Task: Build Exception Handling & Handover module
-
-Work Log:
-- Created /src/components/modules/exceptions.tsx
-- Instant handover, emergency handover (force reassign)
-- WIP limit monitoring, handover history
-- Sickness protection, new handover form
-
-Stage Summary:
-- Timebox principle: Sprint never stopped
-- Bebas birokrasi: no doctor letter required
-- KPI protection for sick employees
-
----
-Task ID: 6
-Agent: Subagent (full-stack-developer)
-Task: Build Settings module (GPS config for Super Admin)
-
-Work Log:
-- Created /src/components/modules/settings.tsx
-- Geofence configuration, company GPS, attendance settings
-- System configuration, user management, system info
-
-Stage Summary:
-- Super Admin only access
-- Decoupled architecture documentation
-- 3 permanent roles explanation
-
----
-Task ID: 7
-Agent: Main Coordinator
-Task: Setup FastAPI Python backend
-
-Work Log:
-- Created /mini-services/hris-api/main.py with full FastAPI backend
-- Created /mini-services/hris-api/package.json
-- API endpoints: auth, users, attendance, geofence, SDLC, burnout, KPI
-- Haversine formula for geofence validation
-- SDLC recommendation algorithm
-- Time categorization logic
-
-Stage Summary:
-- FastAPI backend on port 8000 with CORS support
-- Full REST API matching frontend data models
-- Interactive API docs at /docs endpoint
-
----
-Task ID: 8
-Agent: Main Coordinator
-Task: Wire everything together
-
-Work Log:
-- Updated /src/app/page.tsx to conditionally render Login or AppLayout
-- Updated /src/components/layout/module-renderer.tsx to import all 8 real modules
-- Updated /src/app/layout.tsx with HRIS metadata
 - Lint passes clean
+- Production build succeeds
+- Browser verification: Login page renders with 4 demo credentials
+- Direktur login successful → Executive Dashboard shows
+- HRD login successful → Full navigation with 7 items
+- KPI Weight Locking table visible with Immutable/Editable statuses
+- "No Mid-Project Re-weighting" rule displayed
 
 Stage Summary:
-- Complete SPA with client-side navigation
-- Login → Dashboard → All modules flow works
-- All 8 modules properly connected
+- All 10+ specifications implemented
+- 4 roles working (Direktur, HRD, Karyawan, Super Admin)
+- KPI Weight Locking with project-level immutability
+- QA Double Job support
+- Pull System hints
+- Ticket labels and SLA tracking

@@ -1,0 +1,1558 @@
+     1→'use client';
+     2→
+     3→import { useState } from 'react';
+     4→import { useAppStore } from '@/lib/store';
+     5→import {
+     6→  mockProjects,
+     7→  mockUsers,
+     8→  mockTickets,
+     9→  mockKPI,
+    10→  mockDoubleJobs,
+    11→  mockHandovers,
+    12→  mockIdleRecords,
+    13→} from '@/lib/mock-data';
+    14→import type { User, Project, Ticket } from '@/lib/types';
+    15→
+    16→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+    17→import { Badge } from '@/components/ui/badge';
+    18→import { Button } from '@/components/ui/button';
+    19→import {
+    20→  Dialog,
+    21→  DialogContent,
+    22→  DialogHeader,
+    23→  DialogTitle,
+    24→  DialogDescription,
+    25→  DialogFooter,
+    26→  DialogTrigger,
+    27→} from '@/components/ui/dialog';
+    28→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    29→import { Separator } from '@/components/ui/separator';
+    30→import { Alert, AlertDescription } from '@/components/ui/alert';
+    31→import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+    32→
+    33→import {
+    34→  Users,
+    35→  Crown,
+    36→  GitMerge,
+    37→  AlertTriangle,
+    38→  Shield,
+    39→  ArrowRight,
+    40→  CheckCircle,
+    41→  UserPlus,
+    42→  Zap,
+    43→  Ban,
+    44→  RefreshCw,
+    45→  Heart,
+    46→  Briefcase,
+    47→  Layers,
+    48→  Info,
+    49→  XCircle,
+    50→  Award,
+    51→} from 'lucide-react';
+    52→
+    53→import {
+    54→  BarChart,
+    55→  Bar,
+    56→  XAxis,
+    57→  YAxis,
+    58→  Tooltip,
+    59→  ResponsiveContainer,
+    60→  PieChart,
+    61→  Pie,
+    62→  Cell,
+    63→  Legend,
+    64→} from 'recharts';
+    65→
+    66→// ============================================================
+    67→// Extended mock data for co-assignees & blocked tickets
+    68→// ============================================================
+    69→const extendedTickets: Ticket[] = [
+    70→  ...mockTickets,
+    71→  {
+    72→    id: 't18',
+    73→    projectId: 'p1',
+    74→    sprintId: 's2',
+    75→    title: 'Implement AI recommendation engine',
+    76→    description: 'Machine learning product recommendations',
+    77→    status: 'blocked',
+    78→    priority: 'critical',
+    79→    type: 'feature',
+    80→    assigneeId: 'u3',
+    81→    assigneeName: 'Siti Nurhaliza',
+    82→    coAssigneeId: 'u2',
+    83→    coAssigneeName: 'Andi Pratama',
+    84→    cycleTimeStart: '2025-01-22T09:00',
+    85→    createdAt: '2025-01-22',
+    86→    updatedAt: '2025-01-24',
+    87→  },
+    88→  {
+    89→    id: 't19',
+    90→    projectId: 'p2',
+    91→    sprintId: 's4',
+    92→    title: 'Design payroll calculation module',
+    93→    description: 'Payroll logic for various salary components',
+    94→    status: 'blocked',
+    95→    priority: 'high',
+    96→    type: 'feature',
+    97→    assigneeId: 'u5',
+    98→    assigneeName: 'Dewi Lestari',
+    99→    cycleTimeStart: '2025-01-20T09:00',
+   100→    createdAt: '2025-01-20',
+   101→    updatedAt: '2025-01-24',
+   102→  },
+   103→  {
+   104→    id: 't20',
+   105→    projectId: 'p1',
+   106→    sprintId: 's2',
+   107→    title: 'Implement order tracking system',
+   108→    description: 'Real-time order status tracking for customers',
+   109→    status: 'in_progress',
+   110→    priority: 'high',
+   111→    type: 'feature',
+   112→    assigneeId: 'u2',
+   113→    assigneeName: 'Andi Pratama',
+   114→    coAssigneeId: 'u3',
+   115→    coAssigneeName: 'Siti Nurhaliza',
+   116→    cycleTimeStart: '2025-01-23T09:00',
+   117→    createdAt: '2025-01-23',
+   118→    updatedAt: '2025-01-24',
+   119→  },
+   120→  {
+   121→    id: 't21',
+   122→    projectId: 'p3',
+   123→    title: 'Fix push notification on iOS',
+   124→    description: 'Notifications not delivered on iOS 17+',
+   125→    status: 'in_progress',
+   126→    priority: 'medium',
+   127→    type: 'bug',
+   128→    assigneeId: 'u6',
+   129→    assigneeName: 'Fajar Rahman',
+   130→    coAssigneeId: 'u2',
+   131→    coAssigneeName: 'Andi Pratama',
+   132→    cycleTimeStart: '2025-01-23T10:00',
+   133→    createdAt: '2025-01-23',
+   134→    updatedAt: '2025-01-24',
+   135→  },
+   136→];
+   137→
+   138→// ============================================================
+   139→// Color helpers
+   140→// ============================================================
+   141→const statusColorMap: Record<string, string> = {
+   142→  idle: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+   143→  busy: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+   144→  double_job: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400',
+   145→};
+   146→
+   147→const statusLabelMap: Record<string, string> = {
+   148→  idle: 'Idle',
+   149→  busy: 'Busy',
+   150→  double_job: 'Double Job',
+   151→};
+   152→
+   153→function getCapacityStatus(userId: string): { status: string; label: string; colorClass: string } {
+   154→  const idle = mockIdleRecords.find((r) => r.userId === userId);
+   155→  if (idle) {
+   156→    return {
+   157→      status: idle.status,
+   158→      label: statusLabelMap[idle.status] || idle.status,
+   159→      colorClass: statusColorMap[idle.status] || 'bg-slate-100 text-slate-700',
+   160→    };
+   161→  }
+   162→  const projectCount = mockProjects.filter(
+   163→    (p) => p.memberIds.includes(userId) && p.status !== 'done'
+   164→  ).length;
+   165→  if (projectCount === 0) return { status: 'idle', label: 'Idle', colorClass: statusColorMap.idle };
+   166→  if (projectCount >= 2)
+   167→    return { status: 'double_job', label: 'Double Job', colorClass: statusColorMap.double_job };
+   168→  return { status: 'busy', label: 'Busy', colorClass: statusColorMap.busy };
+   169→}
+   170→
+   171→function getUserById(id: string): User | undefined {
+   172→  return mockUsers.find((u) => u.id === id);
+   173→}
+   174→
+   175→function getProjectById(id: string): Project | undefined {
+   176→  return mockProjects.find((p) => p.id === id);
+   177→}
+   178→
+   179→// ============================================================
+   180→// Main Component
+   181→// ============================================================
+   182→export function TeamModule() {
+   183→  const { currentUser } = useAppStore();
+   184→  const isKaryawan = currentUser?.role === 'karyawan';
+   185→
+   186→  if (isKaryawan) {
+   187→    return <MyTeamView />;
+   188→  }
+   189→
+   190→  return (
+   191→    <div className="space-y-6 p-1">
+   192→      {/* Header */}
+   193→      <div className="flex items-center gap-3">
+   194→        <div className="flex items-center justify-center size-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40">
+   195→          <Users className="size-5 text-emerald-600 dark:text-emerald-400" />
+   196→        </div>
+   197→        <div>
+   198→          <h2 className="text-xl font-bold text-emerald-900 dark:text-emerald-100">
+   199→            Tim &amp; Kolaborasi
+   200→          </h2>
+   201→          <p className="text-sm text-muted-foreground">
+   202→            Mekanisme Kolaborasi Co-Assignee &amp; Penanganan Kebuntuan (Blocker)
+   203→          </p>
+   204→        </div>
+   205→      </div>
+   206→
+   207→      {/* HRD/Admin Tabs */}
+   208→      <Tabs defaultValue="overview" className="w-full">
+   209→        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 h-auto gap-1 bg-emerald-50/50 dark:bg-emerald-950/20 p-1">
+   210→          <TabsTrigger
+   211→            value="overview"
+   212→            className="text-xs sm:text-sm data-[state=active]:bg-emerald-600 data-[state=active]:text-white"
+   213→          >
+   214→            <Users className="size-3.5 mr-1 hidden sm:inline" />
+   215→            Overview
+   216→          </TabsTrigger>
+   217→          <TabsTrigger
+   218→            value="leads"
+   219→            className="text-xs sm:text-sm data-[state=active]:bg-emerald-600 data-[state=active]:text-white"
+   220→          >
+   221→            <Crown className="size-3.5 mr-1 hidden sm:inline" />
+   222→            Team Lead
+   223→          </TabsTrigger>
+   224→          <TabsTrigger
+   225→            value="coassignee"
+   226→            className="text-xs sm:text-sm data-[state=active]:bg-teal-600 data-[state=active]:text-white"
+   227→          >
+   228→            <GitMerge className="size-3.5 mr-1 hidden sm:inline" />
+   229→            Co-Assignee
+   230→          </TabsTrigger>
+   231→          <TabsTrigger
+   232→            value="blocker"
+   233→            className="text-xs sm:text-sm data-[state=active]:bg-amber-600 data-[state=active]:text-white"
+   234→          >
+   235→            <AlertTriangle className="size-3.5 mr-1 hidden sm:inline" />
+   236→            Blocker
+   237→          </TabsTrigger>
+   238→          <TabsTrigger
+   239→            value="handover"
+   240→            className="text-xs sm:text-sm data-[state=active]:bg-emerald-600 data-[state=active]:text-white"
+   241→          >
+   242→            <RefreshCw className="size-3.5 mr-1 hidden sm:inline" />
+   243→            Handover
+   244→          </TabsTrigger>
+   245→          <TabsTrigger
+   246→            value="kpi"
+   247→            className="text-xs sm:text-sm data-[state=active]:bg-teal-600 data-[state=active]:text-white"
+   248→          >
+   249→            <Award className="size-3.5 mr-1 hidden sm:inline" />
+   250→            KPI Fairness
+   251→          </TabsTrigger>
+   252→        </TabsList>
+   253→
+   254→        <TabsContent value="overview" className="mt-4">
+   255→          <TeamOverviewPanel />
+   256→        </TabsContent>
+   257→        <TabsContent value="leads" className="mt-4">
+   258→          <TeamLeadPanel />
+   259→        </TabsContent>
+   260→        <TabsContent value="coassignee" className="mt-4">
+   261→          <CoAssigneePanel />
+   262→        </TabsContent>
+   263→        <TabsContent value="blocker" className="mt-4">
+   264→          <BlockerPanel />
+   265→        </TabsContent>
+   266→        <TabsContent value="handover" className="mt-4">
+   267→          <HandoverPanel />
+   268→        </TabsContent>
+   269→        <TabsContent value="kpi" className="mt-4">
+   270→          <KPIFairnessPanel />
+   271→        </TabsContent>
+   272→      </Tabs>
+   273→    </div>
+   274→  );
+   275→}
+   276→
+   277→// ============================================================
+   278→// 1. Team Overview Panel
+   279→// ============================================================
+   280→function TeamOverviewPanel() {
+   281→  const activeProjects = mockProjects.filter((p) => p.status !== 'done');
+   282→
+   283→  // Distribution chart data
+   284→  const distributionData = mockProjects.map((p) => ({
+   285→    name: p.name.length > 20 ? p.name.substring(0, 20) + '…' : p.name,
+   286→    fullName: p.name,
+   287→    members: p.memberIds.length,
+   288→    status: p.status,
+   289→  }));
+   290→
+   291→  // Capacity chart data
+   292→  const karyawanUsers = mockUsers.filter((u) => u.role === 'karyawan');
+   293→  const idleCount = karyawanUsers.filter((u) => getCapacityStatus(u.id).status === 'idle').length;
+   294→  const busyCount = karyawanUsers.filter((u) => getCapacityStatus(u.id).status === 'busy').length;
+   295→  const djCount = karyawanUsers.filter((u) => getCapacityStatus(u.id).status === 'double_job').length;
+   296→
+   297→  const capacityData = [
+   298→    { name: 'Idle', value: idleCount, color: '#10b981' },
+   299→    { name: 'Busy', value: busyCount, color: '#f59e0b' },
+   300→    { name: 'Double Job', value: djCount, color: '#ef4444' },
+   301→  ].filter((d) => d.value > 0);
+   302→
+   303→  return (
+   304→    <div className="space-y-6">
+   305→      {/* Summary Stats */}
+   306→      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+   307→        <Card className="border-emerald-200 dark:border-emerald-800">
+   308→          <CardContent className="p-4 text-center">
+   309→            <div className="text-2xl font-bold text-emerald-600">{activeProjects.length}</div>
+   310→            <div className="text-xs text-muted-foreground">Proyek Aktif</div>
+   311→          </CardContent>
+   312→        </Card>
+   313→        <Card className="border-teal-200 dark:border-teal-800">
+   314→          <CardContent className="p-4 text-center">
+   315→            <div className="text-2xl font-bold text-teal-600">
+   316→              {new Set(activeProjects.flatMap((p) => p.memberIds)).size}
+   317→            </div>
+   318→            <div className="text-xs text-muted-foreground">Anggota Aktif</div>
+   319→          </CardContent>
+   320→        </Card>
+   321→        <Card className="border-emerald-200 dark:border-emerald-800">
+   322→          <CardContent className="p-4 text-center">
+   323→            <div className="text-2xl font-bold text-emerald-600">
+   324→              {mockUsers.filter((u) => u.isTeamLead).length}
+   325→            </div>
+   326→            <div className="text-xs text-muted-foreground">Team Lead</div>
+   327→          </CardContent>
+   328→        </Card>
+   329→        <Card className="border-amber-200 dark:border-amber-800">
+   330→          <CardContent className="p-4 text-center">
+   331→            <div className="text-2xl font-bold text-amber-600">{djCount}</div>
+   332→            <div className="text-xs text-muted-foreground">Double Job</div>
+   333→          </CardContent>
+   334→        </Card>
+   335→      </div>
+   336→
+   337→      {/* Projects with Teams */}
+   338→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+   339→        {mockProjects.map((project) => (
+   340→          <ProjectTeamCard key={project.id} project={project} />
+   341→        ))}
+   342→      </div>
+   343→
+   344→      {/* Charts Row */}
+   345→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+   346→        {/* Assignment Distribution */}
+   347→        <Card className="border-emerald-200 dark:border-emerald-800">
+   348→          <CardHeader className="pb-2">
+   349→            <CardTitle className="text-base flex items-center gap-2">
+   350→              <Layers className="size-4 text-emerald-600" />
+   351→              Distribusi Penugasan Proyek
+   352→            </CardTitle>
+   353→          </CardHeader>
+   354→          <CardContent>
+   355→            <ResponsiveContainer width="100%" height={220}>
+   356→              <BarChart data={distributionData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
+   357→                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+   358→                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+   359→                <Tooltip
+   360→                  formatter={(value: number, _name: string, props: { payload?: { fullName?: string } }) => [
+   361→                    `${value} anggota`,
+   362→                    props?.payload?.fullName || '',
+   363→                  ]}
+   364→                  labelFormatter={() => ''}
+   365→                />
+   366→                <Bar dataKey="members" radius={[4, 4, 0, 0]}>
+   367→                  {distributionData.map((entry, index) => (
+   368→                    <Cell
+   369→                      key={`cell-${index}`}
+   370→                      fill={
+   371→                        entry.status === 'done'
+   372→                          ? '#94a3b8'
+   373→                          : entry.status === 'active'
+   374→                          ? '#10b981'
+   375→                          : '#14b8a6'
+   376→                      }
+   377→                    />
+   378→                  ))}
+   379→                </Bar>
+   380→              </BarChart>
+   381→            </ResponsiveContainer>
+   382→          </CardContent>
+   383→        </Card>
+   384→
+   385→        {/* Capacity Pie Chart */}
+   386→        <Card className="border-teal-200 dark:border-teal-800">
+   387→          <CardHeader className="pb-2">
+   388→            <CardTitle className="text-base flex items-center gap-2">
+   389→              <Users className="size-4 text-teal-600" />
+   390→              Status Kapasitas Tim
+   391→            </CardTitle>
+   392→          </CardHeader>
+   393→          <CardContent>
+   394→            <ResponsiveContainer width="100%" height={220}>
+   395→              <PieChart>
+   396→                <Pie
+   397→                  data={capacityData}
+   398→                  cx="50%"
+   399→                  cy="50%"
+   400→                  innerRadius={50}
+   401→                  outerRadius={80}
+   402→                  paddingAngle={4}
+   403→                  dataKey="value"
+   404→                  label={({ name, value }) => `${name}: ${value}`}
+   405→                >
+   406→                  {capacityData.map((entry, index) => (
+   407→                    <Cell key={`cell-${index}`} fill={entry.color} />
+   408→                  ))}
+   409→                </Pie>
+   410→                <Tooltip formatter={(value: number) => [`${value} orang`]} />
+   411→                <Legend />
+   412→              </PieChart>
+   413→            </ResponsiveContainer>
+   414→          </CardContent>
+   415→        </Card>
+   416→      </div>
+   417→    </div>
+   418→  );
+   419→}
+   420→
+   421→function ProjectTeamCard({ project }: { project: Project }) {
+   422→  const isDone = project.status === 'done';
+   423→
+   424→  return (
+   425→    <Card
+   426→      className={`border ${
+   427→        isDone
+   428→          ? 'border-slate-200 dark:border-slate-700 opacity-70'
+   429→          : 'border-emerald-200 dark:border-emerald-800'
+   430→      }`}
+   431→    >
+   432→      <CardHeader className="pb-2">
+   433→        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+   434→          {project.name}
+   435→          <Badge
+   436→            variant="outline"
+   437→            className={`text-[10px] ${
+   438→              project.status === 'active'
+   439→                ? 'border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-400'
+   440→                : project.status === 'done'
+   441→                ? 'border-slate-300 text-slate-500'
+   442→                : 'border-teal-300 text-teal-700 dark:border-teal-700 dark:text-teal-400'
+   443→            }`}
+   444→          >
+   445→            {project.status}
+   446→          </Badge>
+   447→          <Badge
+   448→            variant="outline"
+   449→            className={`text-[10px] ${
+   450→              project.methodology === 'scrum'
+   451→                ? 'border-emerald-300 text-emerald-600'
+   452→                : 'border-teal-300 text-teal-600'
+   453→            }`}
+   454→          >
+   455→            {project.methodology}
+   456→          </Badge>
+   457→        </CardTitle>
+   458→      </CardHeader>
+   459→      <CardContent className="pt-0">
+   460→        <div className="flex flex-wrap gap-1.5 mt-2">
+   461→          {project.memberIds.map((mId) => {
+   462→            const member = getUserById(mId);
+   463→            if (!member) return null;
+   464→            const isLead = project.teamLeadId === mId;
+   465→            const capacity = getCapacityStatus(mId);
+   466→            return (
+   467→              <div
+   468→                key={mId}
+   469→                className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs ${
+   470→                  isLead
+   471→                    ? 'bg-amber-50 dark:bg-amber-900/20 ring-1 ring-amber-200 dark:ring-amber-800'
+   472→                    : 'bg-slate-50 dark:bg-slate-800/50'
+   473→                }`}
+   474→              >
+   475→                <Avatar className="size-5">
+   476→                  <AvatarFallback className="text-[9px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+   477→                    {member.avatar}
+   478→                  </AvatarFallback>
+   479→                </Avatar>
+   480→                <span className="font-medium truncate max-w-[80px]">
+   481→                  {member.name.split(' ')[0]}
+   482→                </span>
+   483→                {isLead && <Crown className="size-3 text-amber-500" />}
+   484→                <Badge className={`text-[9px] px-1 py-0 ${capacity.colorClass}`}>
+   485→                  {capacity.label}
+   486→                </Badge>
+   487→              </div>
+   488→            );
+   489→          })}
+   490→        </div>
+   491→      </CardContent>
+   492→    </Card>
+   493→  );
+   494→}
+   495→
+   496→// ============================================================
+   497→// 2. Team Lead Management Panel
+   498→// ============================================================
+   499→function TeamLeadPanel() {
+   500→  const [leads, setLeads] = useState(() => mockUsers.filter((u) => u.isTeamLead));
+   501→
+   502→  const handleRemoveLead = (userId: string) => {
+   503→    setLeads((prev) => prev.filter((u) => u.id !== userId));
+   504→  };
+   505→
+   506→  const handleAppointLead = (userId: string) => {
+   507→    const user = getUserById(userId);
+   508→    if (user && !leads.find((l) => l.id === userId)) {
+   509→      setLeads((prev) => [...prev, { ...user, isTeamLead: true }]);
+   510→    }
+   511→  };
+   512→
+   513→  const karyawanNonLeads = mockUsers.filter(
+   514→    (u) => u.role === 'karyawan' && !leads.find((l) => l.id === u.id)
+   515→  );
+   516→
+   517→  return (
+   518→    <div className="space-y-6">
+   519→      {/* Explanation Panel */}
+   520→      <Alert className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+   521→        <Crown className="size-4 text-amber-600" />
+   522→        <AlertDescription className="text-sm">
+   523→          <span className="font-semibold text-amber-800 dark:text-amber-300">
+   524→            Jabatan Ketua Tim adalah atribut SEMENTARA.
+   525→          </span>{' '}
+   526→          Ketua Tim ditunjuk per proyek dan berlaku selama proyek masih aktif. Saat status proyek ={' '}
+   527→          <Badge variant="outline" className="text-[10px] border-slate-300 text-slate-600">
+   528→            Done
+   529→          </Badge>
+   530→          , akses Team Lead akan{' '}
+   531→          <span className="font-semibold">dicabut otomatis</span> dan KPI dihitung berdasarkan
+   532→          kontribusi aktual.
+   533→        </AlertDescription>
+   534→      </Alert>
+   535→
+   536→      {/* Current Team Leads */}
+   537→      <Card className="border-emerald-200 dark:border-emerald-800">
+   538→        <CardHeader>
+   539→          <CardTitle className="text-base flex items-center gap-2">
+   540→            <Crown className="size-5 text-amber-500" />
+   541→            Daftar Team Lead Aktif
+   542→          </CardTitle>
+   543→          <CardDescription>Team Lead yang sedang bertanggung jawab atas proyek aktif</CardDescription>
+   544→        </CardHeader>
+   545→        <CardContent>
+   546→          <div className="space-y-3">
+   547→            {leads.map((lead) => {
+   548→              const leadProjects = mockProjects.filter(
+   549→                (p) => p.teamLeadId === lead.id && p.status !== 'done'
+   550→              );
+   551→              const doneProjects = mockProjects.filter(
+   552→                (p) => p.teamLeadId === lead.id && p.status === 'done'
+   553→              );
+   554→              const kpi = mockKPI.find((k) => k.userId === lead.id);
+   555→
+   556→              return (
+   557→                <div
+   558→                  key={lead.id}
+   559→                  className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3 rounded-xl bg-gradient-to-r from-amber-50/60 to-emerald-50/30 dark:from-amber-950/10 dark:to-emerald-950/5 border border-amber-200/50 dark:border-amber-800/30"
+   560→                >
+   561→                  <div className="flex items-center gap-3 flex-1 min-w-0">
+   562→                    <Avatar className="size-10 ring-2 ring-amber-300 dark:ring-amber-700">
+   563→                      <AvatarFallback className="bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-semibold">
+   564→                        {lead.avatar}
+   565→                      </AvatarFallback>
+   566→                    </Avatar>
+   567→                    <div className="min-w-0">
+   568→                      <div className="font-semibold text-sm flex items-center gap-1.5">
+   569→                        {lead.name}
+   570→                        <Crown className="size-3.5 text-amber-500" />
+   571→                      </div>
+   572→                      <div className="text-xs text-muted-foreground">{lead.position}</div>
+   573→                      {kpi && (
+   574→                        <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+   575→                          KPI: {kpi.totalScore} | Burnout: {kpi.burnoutIndex}%
+   576→                        </div>
+   577→                      )}
+   578→                    </div>
+   579→                  </div>
+   580→
+   581→                  <div className="flex flex-col sm:items-end gap-1 w-full sm:w-auto">
+   582→                    <div className="flex flex-wrap gap-1">
+   583→                      {leadProjects.map((p) => (
+   584→                        <Badge
+   585→                          key={p.id}
+   586→                          className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-0"
+   587→                        >
+   588→                          {p.name.length > 25 ? p.name.substring(0, 25) + '…' : p.name}
+   589→                        </Badge>
+   590→                      ))}
+   591→                    </div>
+   592→                    {doneProjects.length > 0 && (
+   593→                      <div className="text-[10px] text-muted-foreground flex items-center gap-1 mt-1">
+   594→                        <CheckCircle className="size-3" />
+   595→                        {doneProjects.length} proyek selesai — akses TL dicabut
+   596→                      </div>
+   597→                    )}
+   598→                    <div className="flex gap-1.5 mt-1">
+   599→                      <Dialog>
+   600→                        <DialogTrigger asChild>
+   601→                          <Button
+   602→                            variant="outline"
+   603→                            size="sm"
+   604→                            className="text-[9px] h-6 text-amber-600 border-amber-200 hover:bg-amber-50"
+   605→                          >
+   606→                            <XCircle className="size-3 mr-0.5" />
+   607→                            Cabut
+   608→                          </Button>
+   609→                        </DialogTrigger>
+   610→                        <DialogContent>
+   611→                          <DialogHeader>
+   612→                            <DialogTitle>Cabut Status Team Lead</DialogTitle>
+   613→                            <DialogDescription>
+   614→                              Apakah Anda yakin ingin mencabut status Team Lead dari {lead.name}?
+   615→                              Akses pengelolaan proyek akan dihapus.
+   616→                            </DialogDescription>
+   617→                          </DialogHeader>
+   618→                          <DialogFooter>
+   619→                            <Button
+   620→                              variant="outline"
+   621→                              onClick={() => handleRemoveLead(lead.id)}
+   622→                              className="bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200"
+   623→                            >
+   624→                              Ya, Cabut
+   625→                            </Button>
+   626→                          </DialogFooter>
+   627→                        </DialogContent>
+   628→                      </Dialog>
+   629→                    </div>
+   630→                  </div>
+   631→                </div>
+   632→              );
+   633→            })}
+   634→          </div>
+   635→        </CardContent>
+   636→      </Card>
+   637→
+   638→      {/* Appoint New Lead */}
+   639→      <Card className="border-teal-200 dark:border-teal-800">
+   640→        <CardHeader>
+   641→          <CardTitle className="text-base flex items-center gap-2">
+   642→            <UserPlus className="size-5 text-teal-600" />
+   643→            Appoint Team Lead Baru
+   644→          </CardTitle>
+   645→          <CardDescription>Pilih karyawan untuk ditunjuk sebagai Team Lead</CardDescription>
+   646→        </CardHeader>
+   647→        <CardContent>
+   648→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+   649→            {karyawanNonLeads.map((user) => {
+   650→              const userProjects = mockProjects.filter((p) => p.memberIds.includes(user.id));
+   651→              return (
+   652→                <div
+   653→                  key={user.id}
+   654→                  className="flex items-center gap-3 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-teal-300 dark:hover:border-teal-700 transition-colors"
+   655→                >
+   656→                  <Avatar className="size-8">
+   657→                    <AvatarFallback className="text-xs bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
+   658→                      {user.avatar}
+   659→                    </AvatarFallback>
+   660→                  </Avatar>
+   661→                  <div className="flex-1 min-w-0">
+   662→                    <div className="text-sm font-medium truncate">{user.name}</div>
+   663→                    <div className="text-xs text-muted-foreground">{userProjects.length} proyek</div>
+   664→                  </div>
+   665→                  <Button
+   666→                    variant="outline"
+   667→                    size="sm"
+   668→                    className="text-[10px] h-7 text-teal-600 border-teal-200 hover:bg-teal-50"
+   669→                    onClick={() => handleAppointLead(user.id)}
+   670→                  >
+   671→                    <Crown className="size-3 mr-0.5" />
+   672→                    Appoint
+   673→                  </Button>
+   674→                </div>
+   675→              );
+   676→            })}
+   677→          </div>
+   678→        </CardContent>
+   679→      </Card>
+   680→    </div>
+   681→  );
+   682→}
+   683→
+   684→// ============================================================
+   685→// 3. Co-Assignee Panel
+   686→// ============================================================
+   687→function CoAssigneePanel() {
+   688→  const ticketsWithCoAssignee = extendedTickets.filter((t) => t.coAssigneeId);
+   689→
+   690→  return (
+   691→    <div className="space-y-6">
+   692→      {/* Satu Jalur Komando Principle */}
+   693→      <Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
+   694→        <Shield className="size-4 text-emerald-600" />
+   695→        <AlertDescription className="text-sm">
+   696→          <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+   697→            Prinsip &quot;Satu Jalur Komando&quot;:
+   698→          </span>{' '}
+   699→          Hanya <span className="font-semibold">Team Lead</span> yang berwenang menunjuk Co-Assignee
+   700→          pada tiket. Hal ini memastikan kontrol beban kerja terpusat dan menghindari konflik
+   701→          penugasan.
+   702→        </AlertDescription>
+   703→      </Alert>
+   704→
+   705→      {/* Tickets with Co-Assignees */}
+   706→      <Card className="border-teal-200 dark:border-teal-800">
+   707→        <CardHeader>
+   708→          <CardTitle className="text-base flex items-center gap-2">
+   709→            <GitMerge className="size-5 text-teal-600" />
+   710→            Tiket dengan Co-Assignee
+   711→          </CardTitle>
+   712→          <CardDescription>
+   713→            Hubungan kolaborasi antara PIC utama dan Co-Assignee
+   714→          </CardDescription>
+   715→        </CardHeader>
+   716→        <CardContent>
+   717→          <div className="space-y-3">
+   718→            {ticketsWithCoAssignee.map((ticket) => {
+   719→              const project = getProjectById(ticket.projectId);
+   720→              const mainAssignee = getUserById(ticket.assigneeId);
+   721→              const coAssignee = getUserById(ticket.coAssigneeId!);
+   722→
+   723→              return (
+   724→                <div
+   725→                  key={ticket.id}
+   726→                  className="p-3 rounded-xl border border-teal-200/50 dark:border-teal-800/30 bg-gradient-to-r from-teal-50/30 to-emerald-50/20 dark:from-teal-950/10 dark:to-emerald-950/5"
+   727→                >
+   728→                  {/* Ticket Info */}
+   729→                  <div className="flex items-start justify-between mb-2">
+   730→                    <div>
+   731→                      <div className="font-semibold text-sm">{ticket.title}</div>
+   732→                      <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+   733→                        {project?.name && (
+   734→                          <Badge
+   735→                            variant="outline"
+   736→                            className="text-[10px] border-emerald-300 text-emerald-600"
+   737→                          >
+   738→                            {project.name.length > 30
+   739→                              ? project.name.substring(0, 30) + '…'
+   740→                              : project.name}
+   741→                          </Badge>
+   742→                        )}
+   743→                        <Badge
+   744→                          variant="outline"
+   745→                          className="text-[10px] border-amber-300 text-amber-600"
+   746→                        >
+   747→                          {ticket.priority}
+   748→                        </Badge>
+   749→                        {ticket.status === 'blocked' && (
+   750→                          <Badge className="text-[10px] bg-red-100 text-red-700 border-0">
+   751→                            <Ban className="size-3 mr-0.5" /> Blocked
+   752→                          </Badge>
+   753→                        )}
+   754→                      </div>
+   755→                    </div>
+   756→                  </div>
+   757→
+   758→                  {/* Collaboration Relationship */}
+   759→                  <div className="flex items-center gap-2 mt-3 p-2 rounded-lg bg-white/60 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/30">
+   760→                    {/* Main Assignee */}
+   761→                    <div className="flex items-center gap-2 flex-1">
+   762→                      <Avatar className="size-7">
+   763→                        <AvatarFallback className="text-[10px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+   764→                          {mainAssignee?.avatar || '??'}
+   765→                        </AvatarFallback>
+   766→                      </Avatar>
+   767→                      <div>
+   768→                        <div className="text-xs font-semibold">{mainAssignee?.name}</div>
+   769→                        <div className="text-[10px] text-emerald-600 flex items-center gap-0.5">
+   770→                          <Award className="size-3" /> PIC — Full KPI
+   771→                        </div>
+   772→                      </div>
+   773→                    </div>
+   774→
+   775→                    <div className="flex items-center gap-1">
+   776→                      <ArrowRight className="size-4 text-teal-500" />
+   777→                      <GitMerge className="size-4 text-teal-500" />
+   778→                    </div>
+   779→
+   780→                    {/* Co-Assignee */}
+   781→                    <div className="flex items-center gap-2 flex-1 justify-end">
+   782→                      <div className="text-right">
+   783→                        <div className="text-xs font-semibold">{coAssignee?.name}</div>
+   784→                        <div className="text-[10px] text-teal-600 flex items-center gap-0.5 justify-end">
+   785→                          <Zap className="size-3" /> Co-Assignee — Bonus Poin
+   786→                        </div>
+   787→                      </div>
+   788→                      <Avatar className="size-7">
+   789→                        <AvatarFallback className="text-[10px] bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">
+   790→                          {coAssignee?.avatar || '??'}
+   791→                        </AvatarFallback>
+   792→                      </Avatar>
+   793→                    </div>
+   794→                  </div>
+   795→
+   796→                  {/* KPI Distribution */}
+   797→                  <div className="grid grid-cols-2 gap-2 mt-2">
+   798→                    <div className="p-2 rounded-lg bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200/50 dark:border-emerald-800/30">
+   799→                      <div className="text-[10px] text-muted-foreground mb-0.5">
+   800→                        PIC (Quality of Delivery)
+   801→                      </div>
+   802→                      <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+   803→                        Poin KPI Penuh
+   804→                      </div>
+   805→                      <div className="text-[10px] text-emerald-600">
+   806→                        Skor Quality + Delivery + Collaboration
+   807→                      </div>
+   808→                    </div>
+   809→                    <div className="p-2 rounded-lg bg-teal-50/70 dark:bg-teal-900/20 border border-teal-200/50 dark:border-teal-800/30">
+   810→                      <div className="text-[10px] text-muted-foreground mb-0.5">
+   811→                        Co-Assignee (Bonus)
+   812→                      </div>
+   813→                      <div className="text-xs font-semibold text-teal-700 dark:text-teal-400">
+   814→                        Bonus Collaboration/Support
+   815→                      </div>
+   816→                      <div className="text-[10px] text-teal-600">
+   817→                        Poin tambahan tanpa KPI utama
+   818→                      </div>
+   819→                    </div>
+   820→                  </div>
+   821→                </div>
+   822→              );
+   823→            })}
+   824→          </div>
+   825→        </CardContent>
+   826→      </Card>
+   827→    </div>
+   828→  );
+   829→}
+   830→
+   831→// ============================================================
+   832→// 4. Blocker Escalation Panel
+   833→// ============================================================
+   834→function BlockerPanel() {
+   835→  const blockedTickets = extendedTickets.filter((t) => t.status === 'blocked');
+   836→
+   837→  return (
+   838→    <div className="space-y-6">
+   839→      {/* Controlled Workload Explanation */}
+   840→      <Alert className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+   841→        <AlertTriangle className="size-4 text-amber-600" />
+   842→        <AlertDescription className="text-sm">
+   843→          <span className="font-semibold text-amber-800 dark:text-amber-300">
+   844→            Controlled Workload:
+   845→          </span>{' '}
+   846→          Ketika tiket terblokir, Developer melaporkan ke Team Lead (Blocker Remover). Team Lead
+   847→          dapat menunjuk Co-Assignee atau meng-escalate ke HRD. Beban kerja dikontrol agar tidak
+   848→          melampaui kapasitas.
+   849→        </AlertDescription>
+   850→      </Alert>
+   851→
+   852→      {/* Blocked Tickets */}
+   853→      <Card className="border-red-200 dark:border-red-800">
+   854→        <CardHeader>
+   855→          <CardTitle className="text-base flex items-center gap-2 text-red-700 dark:text-red-400">
+   856→            <Ban className="size-5" />
+   857→            Tiket Terblokir
+   858→          </CardTitle>
+   859→          <CardDescription>{blockedTickets.length} tiket memerlukan eskalasi</CardDescription>
+   860→        </CardHeader>
+   861→        <CardContent>
+   862→          {blockedTickets.length === 0 ? (
+   863→            <div className="text-center py-8 text-muted-foreground">
+   864→              <CheckCircle className="size-8 mx-auto mb-2 text-emerald-500" />
+   865→              <p>Tidak ada tiket terblokir</p>
+   866→            </div>
+   867→          ) : (
+   868→            <div className="space-y-3">
+   869→              {blockedTickets.map((ticket) => {
+   870→                const project = getProjectById(ticket.projectId);
+   871→                const assignee = getUserById(ticket.assigneeId);
+   872→                const teamLead = project ? getUserById(project.teamLeadId) : null;
+   873→
+   874→                return (
+   875→                  <div
+   876→                    key={ticket.id}
+   877→                    className="p-3 rounded-xl border border-red-200/50 dark:border-red-800/30 bg-gradient-to-r from-red-50/30 to-amber-50/20 dark:from-red-950/10 dark:to-amber-950/5"
+   878→                  >
+   879→                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+   880→                      {/* Ticket Info */}
+   881→                      <div className="flex-1 min-w-0">
+   882→                        <div className="font-semibold text-sm flex items-center gap-1.5">
+   883→                          <Ban className="size-3.5 text-red-500" />
+   884→                          {ticket.title}
+   885→                        </div>
+   886→                        <div className="text-xs text-muted-foreground mt-0.5">
+   887→                          {ticket.description}
+   888→                        </div>
+   889→                        <div className="flex items-center gap-1.5 mt-1.5">
+   890→                          {project && (
+   891→                            <Badge
+   892→                              variant="outline"
+   893→                              className="text-[10px] border-emerald-300 text-emerald-600"
+   894→                            >
+   895→                              {project.name.length > 25
+   896→                                ? project.name.substring(0, 25) + '…'
+   897→                                : project.name}
+   898→                            </Badge>
+   899→                          )}
+   900→                          <Badge
+   901→                            variant="outline"
+   902→                            className="text-[10px] border-red-300 text-red-600"
+   903→                          >
+   904→                            {ticket.priority}
+   905→                          </Badge>
+   906→                        </div>
+   907→                      </div>
+   908→
+   909→                      {/* Escalation Path */}
+   910→                      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/60 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/30">
+   911→                        {/* Developer */}
+   912→                        <div className="text-center">
+   913→                          <Avatar className="size-7 mx-auto">
+   914→                            <AvatarFallback className="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+   915→                              {assignee?.avatar}
+   916→                            </AvatarFallback>
+   917→                          </Avatar>
+   918→                          <div className="text-[10px] mt-0.5 truncate max-w-[60px]">
+   919→                            {assignee?.name?.split(' ')[0]}
+   920→                          </div>
+   921→                          <div className="text-[9px] text-amber-600">Developer</div>
+   922→                        </div>
+   923→
+   924→                        <ArrowRight className="size-4 text-amber-500 flex-shrink-0" />
+   925→
+   926→                        {/* Team Lead (Blocker Remover) */}
+   927→                        <div className="text-center">
+   928→                          <Avatar className="size-7 mx-auto ring-2 ring-amber-300 dark:ring-amber-700">
+   929→                            <AvatarFallback className="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+   930→                              {teamLead?.avatar}
+   931→                            </AvatarFallback>
+   932→                          </Avatar>
+   933→                          <div className="text-[10px] mt-0.5 truncate max-w-[60px]">
+   934→                            {teamLead?.name?.split(' ')[0]}
+   935→                          </div>
+   936→                          <div className="text-[9px] text-amber-600 flex items-center gap-0.5 justify-center">
+   937→                            <Crown className="size-3" /> TL
+   938→                          </div>
+   939→                        </div>
+   940→                      </div>
+   941→                    </div>
+   942→
+   943→                    {/* TL Actions */}
+   944→                    <div className="flex flex-wrap gap-2 mt-3">
+   945→                      <Button
+   946→                        variant="outline"
+   947→                        size="sm"
+   948→                        className="text-[10px] h-7 text-teal-600 border-teal-200 hover:bg-teal-50 dark:hover:bg-teal-900/20"
+   949→                      >
+   950→                        <UserPlus className="size-3 mr-1" />
+   951→                        Assign Co-Assignee
+   952→                      </Button>
+   953→                      <Button
+   954→                        variant="outline"
+   955→                        size="sm"
+   956→                        className="text-[10px] h-7 text-amber-600 border-amber-200 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+   957→                      >
+   958→                        <AlertTriangle className="size-3 mr-1" />
+   959→                        Escalate ke HRD
+   960→                      </Button>
+   961→                    </div>
+   962→                  </div>
+   963→                );
+   964→              })}
+   965→            </div>
+   966→          )}
+   967→        </CardContent>
+   968→      </Card>
+   969→    </div>
+   970→  );
+   971→}
+   972→
+   973→// ============================================================
+   974→// 5. Handover Scenarios Panel
+   975→// ============================================================
+   976→function HandoverPanel() {
+   977→  return (
+   978→    <div className="space-y-6">
+   979→      {/* Internal Handover (Co-Assignee) */}
+   980→      <Card className="border-emerald-200 dark:border-emerald-800">
+   981→        <CardHeader>
+   982→          <CardTitle className="text-base flex items-center gap-2">
+   983→            <GitMerge className="size-5 text-emerald-600" />
+   984→            Handover Internal (Co-Assignee)
+   985→          </CardTitle>
+   986→          <CardDescription>
+   987→            Penyerahan tiket ke anggota tim proyek yang sama
+   988→          </CardDescription>
+   989→        </CardHeader>
+   990→        <CardContent>
+   991→          <div className="space-y-3">
+   992→            {mockHandovers
+   993→              .filter((h) => h.type === 'co_assignee')
+   994→              .map((handover) => {
+   995→                const fromUser = getUserById(handover.fromUserId);
+   996→                const toUser = getUserById(handover.toUserId);
+   997→                const project = getProjectById(handover.projectId);
+   998→
+   999→                return (
+  1000→                  <div
+  1001→                    key={handover.id}
+  1002→                    className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3 rounded-xl bg-emerald-50/30 dark:bg-emerald-950/10 border border-emerald-200/50 dark:border-emerald-800/30"
+  1003→                  >
+  1004→                    {/* From */}
+  1005→                    <div className="flex items-center gap-2">
+  1006→                      <Avatar className="size-7">
+  1007→                        <AvatarFallback className="text-[10px] bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">
+  1008→                          {fromUser?.avatar}
+  1009→                        </AvatarFallback>
+  1010→                      </Avatar>
+  1011→                      <div>
+  1012→                        <div className="text-xs font-semibold">{fromUser?.name}</div>
+  1013→                        <div className="text-[10px] text-rose-600">
+  1014→                          {handover.trigger === 'illness' ? 'Sakit/Izin' : handover.trigger}
+  1015→                        </div>
+  1016→                      </div>
+  1017→                    </div>
+  1018→
+  1019→                    {/* Arrow Flow */}
+  1020→                    <div className="flex items-center gap-1.5">
+  1021→                      <Badge
+  1022→                        variant="outline"
+  1023→                        className="text-[9px] border-emerald-300 text-emerald-600"
+  1024→                      >
+  1025→                        {project?.name?.substring(0, 20)}…
+  1026→                      </Badge>
+  1027→                      <ArrowRight className="size-4 text-emerald-500" />
+  1028→                      <Badge className="text-[9px] bg-emerald-100 text-emerald-700 border-0">
+  1029→                        Internal
+  1030→                      </Badge>
+  1031→                    </div>
+  1032→
+  1033→                    {/* To */}
+  1034→                    <div className="flex items-center gap-2">
+  1035→                      <div>
+  1036→                        <div className="text-xs font-semibold">{toUser?.name}</div>
+  1037→                        <div className="text-[10px] text-emerald-600 flex items-center gap-0.5">
+  1038→                          <Zap className="size-3" /> Co-Assignee
+  1039→                        </div>
+  1040→                      </div>
+  1041→                      <Avatar className="size-7">
+  1042→                        <AvatarFallback className="text-[10px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+  1043→                          {toUser?.avatar}
+  1044→                        </AvatarFallback>
+  1045→                      </Avatar>
+  1046→                    </div>
+  1047→
+  1048→                    <div className="text-[10px] text-muted-foreground sm:ml-auto">
+  1049→                      {handover.ticketTitle}
+  1050→                    </div>
+  1051→                  </div>
+  1052→                );
+  1053→              })}
+  1054→          </div>
+  1055→
+  1056→          {/* Visual Flow Diagram */}
+  1057→          <Separator className="my-4" />
+  1058→          <div className="flex items-center justify-center gap-2 py-4">
+  1059→            <div className="flex flex-col items-center p-3 rounded-lg bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800/30 min-w-[80px]">
+  1060→              <Users className="size-5 text-rose-500 mb-1" />
+  1061→              <span className="text-[10px] font-semibold text-center">Developer (Sakit)</span>
+  1062→            </div>
+  1063→            <div className="flex flex-col items-center">
+  1064→              <ArrowRight className="size-5 text-emerald-500" />
+  1065→              <span className="text-[9px] text-emerald-600">TL Approves</span>
+  1066→            </div>
+  1067→            <div className="flex flex-col items-center p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800/30 min-w-[80px]">
+  1068→              <Crown className="size-5 text-amber-500 mb-1" />
+  1069→              <span className="text-[10px] font-semibold text-center">Team Lead</span>
+  1070→            </div>
+  1071→            <div className="flex flex-col items-center">
+  1072→              <ArrowRight className="size-5 text-emerald-500" />
+  1073→              <span className="text-[9px] text-emerald-600">Assigns</span>
+  1074→            </div>
+  1075→            <div className="flex flex-col items-center p-3 rounded-lg bg-teal-50 dark:bg-teal-900/10 border border-teal-200 dark:border-teal-800/30 min-w-[80px]">
+  1076→              <GitMerge className="size-5 text-teal-500 mb-1" />
+  1077→              <span className="text-[10px] font-semibold text-center">Co-Assignee</span>
+  1078→            </div>
+  1079→          </div>
+  1080→        </CardContent>
+  1081→      </Card>
+  1082→
+  1083→      {/* External Handover (Double Job) */}
+  1084→      <Card className="border-amber-200 dark:border-amber-800">
+  1085→        <CardHeader>
+  1086→          <CardTitle className="text-base flex items-center gap-2">
+  1087→            <Briefcase className="size-5 text-amber-600" />
+  1088→            Handover Eksternal (Double Job)
+  1089→          </CardTitle>
+  1090→          <CardDescription>
+  1091→            Penyerahan tiket ke anggota dari proyek berbeda via HRD
+  1092→          </CardDescription>
+  1093→        </CardHeader>
+  1094→        <CardContent>
+  1095→          <div className="space-y-3">
+  1096→            {mockHandovers
+  1097→              .filter((h) => h.type === 'double_job')
+  1098→              .map((handover) => {
+  1099→                const fromUser = getUserById(handover.fromUserId);
+  1100→                const toUser = getUserById(handover.toUserId);
+  1101→                const project = getProjectById(handover.projectId);
+  1102→
+  1103→                return (
+  1104→                  <div
+  1105→                    key={handover.id}
+  1106→                    className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3 rounded-xl bg-amber-50/30 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-800/30"
+  1107→                  >
+  1108→                    <div className="flex items-center gap-2">
+  1109→                      <Avatar className="size-7">
+  1110→                        <AvatarFallback className="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+  1111→                          {fromUser?.avatar}
+  1112→                        </AvatarFallback>
+  1113→                      </Avatar>
+  1114→                      <div>
+  1115→                        <div className="text-xs font-semibold">{fromUser?.name}</div>
+  1116→                        <div className="text-[10px] text-amber-600">{handover.trigger}</div>
+  1117→                      </div>
+  1118→                    </div>
+  1119→
+  1120→                    <div className="flex items-center gap-1.5">
+  1121→                      <Badge
+  1122→                        variant="outline"
+  1123→                        className="text-[9px] border-amber-300 text-amber-600"
+  1124→                      >
+  1125→                        {project?.name?.substring(0, 20)}…
+  1126→                      </Badge>
+  1127→                      <ArrowRight className="size-4 text-amber-500" />
+  1128→                      <Badge className="text-[9px] bg-amber-100 text-amber-700 border-0">
+  1129→                        via HRD
+  1130→                      </Badge>
+  1131→                    </div>
+  1132→
+  1133→                    <div className="flex items-center gap-2">
+  1134→                      <div>
+  1135→                        <div className="text-xs font-semibold">{toUser?.name}</div>
+  1136→                        <div className="text-[10px] text-amber-600 flex items-center gap-0.5">
+  1137→                          <Briefcase className="size-3" /> Double Job
+  1138→                        </div>
+  1139→                      </div>
+  1140→                      <Avatar className="size-7">
+  1141→                        <AvatarFallback className="text-[10px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+  1142→                          {toUser?.avatar}
+  1143→                        </AvatarFallback>
+  1144→                      </Avatar>
+  1145→                    </div>
+  1146→
+  1147→                    <div className="text-[10px] text-muted-foreground sm:ml-auto">
+  1148→                      {handover.ticketTitle}
+  1149→                    </div>
+  1150→                  </div>
+  1151→                );
+  1152→              })}
+  1153→          </div>
+  1154→
+  1155→          {/* Visual Flow Diagram */}
+  1156→          <Separator className="my-4" />
+  1157→          <div className="flex items-center justify-center gap-2 py-4 overflow-x-auto">
+  1158→            <div className="flex flex-col items-center p-3 rounded-lg bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-800/30 min-w-[70px]">
+  1159→              <Ban className="size-5 text-red-500 mb-1" />
+  1160→              <span className="text-[10px] font-semibold text-center">Blocked Ticket</span>
+  1161→            </div>
+  1162→            <div className="flex flex-col items-center">
+  1163→              <ArrowRight className="size-5 text-amber-500" />
+  1164→              <span className="text-[9px] text-amber-600">TL Reports</span>
+  1165→            </div>
+  1166→            <div className="flex flex-col items-center p-3 rounded-lg bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/30 min-w-[70px]">
+  1167→              <Crown className="size-5 text-amber-500 mb-1" />
+  1168→              <span className="text-[10px] font-semibold text-center">Team Lead</span>
+  1169→            </div>
+  1170→            <div className="flex flex-col items-center">
+  1171→              <ArrowRight className="size-5 text-amber-500" />
+  1172→              <span className="text-[9px] text-amber-600">Requests</span>
+  1173→            </div>
+  1174→            <div className="flex flex-col items-center p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800/30 min-w-[70px]">
+  1175→              <Shield className="size-5 text-emerald-500 mb-1" />
+  1176→              <span className="text-[10px] font-semibold text-center">HRD</span>
+  1177→            </div>
+  1178→            <div className="flex flex-col items-center">
+  1179→              <ArrowRight className="size-5 text-emerald-500" />
+  1180→              <span className="text-[9px] text-emerald-600">Approves</span>
+  1181→            </div>
+  1182→            <div className="flex flex-col items-center p-3 rounded-lg bg-teal-50 dark:bg-teal-900/10 border border-teal-200 dark:border-teal-800/30 min-w-[70px]">
+  1183→              <Briefcase className="size-5 text-teal-500 mb-1" />
+  1184→              <span className="text-[10px] font-semibold text-center">Double Job</span>
+  1185→            </div>
+  1186→          </div>
+  1187→        </CardContent>
+  1188→      </Card>
+  1189→    </div>
+  1190→  );
+  1191→}
+  1192→
+  1193→// ============================================================
+  1194→// 6. KPI Fairness Panel
+  1195→// ============================================================
+  1196→function KPIFairnessPanel() {
+  1197→  return (
+  1198→    <div className="space-y-6">
+  1199→      {/* KPI Protection Banner */}
+  1200→      <Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
+  1201→        <Shield className="size-4 text-emerald-600" />
+  1202→        <AlertDescription className="text-sm">
+  1203→          <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+  1204→            Perlindungan KPI — Karyawan Tidak Dirugikan:
+  1205→          </span>{' '}
+  1206→          Setiap penyerahan tiket (handover) dilakukan dengan jaminan keadilan KPI. Karyawan
+  1207→          pengganti mendapat poin penuh, dan karyawan yang sakit tidak mendapat penalti.
+  1208→        </AlertDescription>
+  1209→      </Alert>
+  1210→
+  1211→      {/* Fairness Comparison Cards */}
+  1212→      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+  1213→        {/* Co-Assignee / Double Job Replacement */}
+  1214→        <Card className="border-emerald-200 dark:border-emerald-800">
+  1215→          <CardHeader className="pb-2">
+  1216→            <CardTitle className="text-base flex items-center gap-2">
+  1217→              <GitMerge className="size-5 text-emerald-600" />
+  1218→              Co-Assignee / Double Job Replacement
+  1219→            </CardTitle>
+  1220→          </CardHeader>
+  1221→          <CardContent>
+  1222→            <div className="space-y-3">
+  1223→              <div className="p-3 rounded-lg bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200/50 dark:border-emerald-800/30">
+  1224→                <div className="flex items-center gap-2 mb-2">
+  1225→                  <CheckCircle className="size-4 text-emerald-600" />
+  1226→                  <span className="font-semibold text-sm text-emerald-800 dark:text-emerald-300">
+  1227→                    KPI PENUH + Bonus
+  1228→                  </span>
+  1229→                </div>
+  1230→                <p className="text-xs text-muted-foreground">
+  1231→                  Karyawan pengganti (Co-Assignee atau Double Job) mendapat{' '}
+  1232→                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+  1233→                    FULL KPI points
+  1234→                  </span>{' '}
+  1235→                  untuk tiket yang dikerjakan, plus{' '}
+  1236→                  <span className="font-semibold text-teal-700 dark:text-teal-400">
+  1237→                    Bonus Collaboration/Support points
+  1238→                  </span>{' '}
+  1239→                  sebagai insentif kolaborasi.
+  1240→                </p>
+  1241→              </div>
+  1242→
+  1243→              <div className="flex items-center gap-2 p-2 rounded-lg bg-white/60 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/30">
+  1244→                <Award className="size-5 text-emerald-600" />
+  1245→                <div className="flex-1">
+  1246→                  <div className="flex items-center justify-between">
+  1247→                    <span className="text-xs font-medium">Quality of Delivery</span>
+  1248→                    <Badge className="text-[10px] bg-emerald-100 text-emerald-700 border-0">
+  1249→                      100%
+  1250→                    </Badge>
+  1251→                  </div>
+  1252→                  <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 mt-1">
+  1253→                    <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: '100%' }} />
+  1254→                  </div>
+  1255→                </div>
+  1256→              </div>
+  1257→
+  1258→              <div className="flex items-center gap-2 p-2 rounded-lg bg-white/60 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/30">
+  1259→                <Zap className="size-5 text-teal-600" />
+  1260→                <div className="flex-1">
+  1261→                  <div className="flex items-center justify-between">
+  1262→                    <span className="text-xs font-medium">Bonus Collaboration</span>
+  1263→                    <Badge className="text-[10px] bg-teal-100 text-teal-700 border-0">
+  1264→                      +5~8 pts
+  1265→                    </Badge>
+  1266→                  </div>
+  1267→                  <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 mt-1">
+  1268→                    <div className="bg-teal-500 h-1.5 rounded-full" style={{ width: '70%' }} />
+  1269→                  </div>
+  1270→                </div>
+  1271→              </div>
+  1272→            </div>
+  1273→          </CardContent>
+  1274→        </Card>
+  1275→
+  1276→        {/* Sick Employee Protection */}
+  1277→        <Card className="border-teal-200 dark:border-teal-800">
+  1278→          <CardHeader className="pb-2">
+  1279→            <CardTitle className="text-base flex items-center gap-2">
+  1280→              <Heart className="size-5 text-teal-600" />
+  1281→              Karyawan Sakit — Tanpa Penalti
+  1282→            </CardTitle>
+  1283→          </CardHeader>
+  1284→          <CardContent>
+  1285→            <div className="space-y-3">
+  1286→              <div className="p-3 rounded-lg bg-teal-50/70 dark:bg-teal-900/20 border border-teal-200/50 dark:border-teal-800/30">
+  1287→                <div className="flex items-center gap-2 mb-2">
+  1288→                  <Heart className="size-4 text-teal-600" />
+  1289→                  <span className="font-semibold text-sm text-teal-800 dark:text-teal-300">
+  1290→                    Tidak Ada Penalti KPI
+  1291→                  </span>
+  1292→                </div>
+  1293→                <p className="text-xs text-muted-foreground">
+  1294→                  Karyawan yang sakit atau berhalangan tidak mendapat pengurangan KPI. Tiket
+  1295→                  ditandai sebagai{' '}
+  1296→                  <span className="font-semibold text-teal-700 dark:text-teal-400">
+  1297→                    &quot;transferred due to illness&quot;
+  1298→                  </span>{' '}
+  1299→                  dan tidak mempengaruhi skor delivery.
+  1300→                </p>
+  1301→              </div>
+  1302→
+  1303→              <div className="flex items-center gap-2 p-2 rounded-lg bg-white/60 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/30">
+  1304→                <Shield className="size-5 text-teal-600" />
+  1305→                <div className="flex-1">
+  1306→                  <div className="flex items-center justify-between">
+  1307→                    <span className="text-xs font-medium">KPI Delivery Penalty</span>
+  1308→                    <Badge className="text-[10px] bg-teal-100 text-teal-700 border-0">0%</Badge>
+  1309→                  </div>
+  1310→                  <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 mt-1">
+  1311→                    <div className="bg-teal-500 h-1.5 rounded-full" style={{ width: '0%' }} />
+  1312→                  </div>
+  1313→                </div>
+  1314→              </div>
+  1315→
+  1316→              <div className="p-2 rounded-lg bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/30 dark:border-amber-800/20">
+  1317→                <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+  1318→                  <Info className="size-3.5" />
+  1319→                  <span>
+  1320→                    Tiket ditandai &quot;transferred due to illness&quot; — KPI tetap dihitung dari
+  1321→                    kontribusi sebelum sakit
+  1322→                  </span>
+  1323→                </div>
+  1324→              </div>
+  1325→            </div>
+  1326→          </CardContent>
+  1327→        </Card>
+  1328→      </div>
+  1329→
+  1330→      {/* Visual Comparison */}
+  1331→      <Card className="border-emerald-200 dark:border-emerald-800">
+  1332→        <CardHeader className="pb-2">
+  1333→          <CardTitle className="text-base flex items-center gap-2">
+  1334→            <Award className="size-5 text-emerald-600" />
+  1335→            Perbandingan Skema KPI
+  1336→          </CardTitle>
+  1337→        </CardHeader>
+  1338→        <CardContent>
+  1339→          <ResponsiveContainer width="100%" height={250}>
+  1340→            <BarChart
+  1341→              data={[
+  1342→                { scenario: 'PIC Normal', quality: 100, bonus: 0, penalty: 0 },
+  1343→                { scenario: 'Co-Assignee', quality: 100, bonus: 30, penalty: 0 },
+  1344→                { scenario: 'Double Job', quality: 100, bonus: 50, penalty: 0 },
+  1345→                { scenario: 'Sakit (Tanpa)', quality: 60, bonus: 0, penalty: 40 },
+  1346→                { scenario: 'Sakit (Dengan)', quality: 100, bonus: 0, penalty: 0 },
+  1347→              ]}
+  1348→              margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
+  1349→            >
+  1350→              <XAxis dataKey="scenario" tick={{ fontSize: 10 }} />
+  1351→              <YAxis tick={{ fontSize: 11 }} />
+  1352→              <Tooltip formatter={(value: number, name: string) => [`${value}%`, name]} />
+  1353→              <Legend />
+  1354→              <Bar dataKey="quality" name="Quality KPI" fill="#10b981" radius={[2, 2, 0, 0]} stackId="a" />
+  1355→              <Bar dataKey="bonus" name="Bonus" fill="#14b8a6" stackId="a" />
+  1356→              <Bar dataKey="penalty" name="Penalty" fill="#ef4444" radius={[0, 0, 2, 2]} stackId="a" />
+  1357→            </BarChart>
+  1358→          </ResponsiveContainer>
+  1359→        </CardContent>
+  1360→      </Card>
+  1361→    </div>
+  1362→  );
+  1363→}
+  1364→
+  1365→// ============================================================
+  1366→// 7. My Team View (Karyawan)
+  1367→// ============================================================
+  1368→function MyTeamView() {
+  1369→  const { currentUser } = useAppStore();
+  1370→  if (!currentUser) return null;
+  1371→
+  1372→  const myProjects = mockProjects.filter((p) => p.memberIds.includes(currentUser.id));
+  1373→  const isTeamLead = currentUser.isTeamLead;
+  1374→  const myLeadProject = isTeamLead
+  1375→    ? mockProjects.find((p) => p.teamLeadId === currentUser.id && p.status !== 'done')
+  1376→    : null;
+  1377→
+  1378→  const myCoAssigneeTickets = extendedTickets.filter(
+  1379→    (t) => t.coAssigneeId === currentUser.id || (t.assigneeId === currentUser.id && t.coAssigneeId)
+  1380→  );
+  1381→
+  1382→  return (
+  1383→    <div className="space-y-6 p-1">
+  1384→      {/* Header */}
+  1385→      <div className="flex items-center gap-3">
+  1386→        <div className="flex items-center justify-center size-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40">
+  1387→          <Users className="size-5 text-emerald-600 dark:text-emerald-400" />
+  1388→        </div>
+  1389→        <div>
+  1390→          <h2 className="text-xl font-bold text-emerald-900 dark:text-emerald-100">Tim Saya</h2>
+  1391→          <p className="text-sm text-muted-foreground">Proyek dan anggota tim Anda</p>
+  1392→        </div>
+  1393→        {isTeamLead && (
+  1394→          <Badge className="ml-auto bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 border-0">
+  1395→            <Crown className="size-3 mr-1" />
+  1396→            Team Lead
+  1397→          </Badge>
+  1398→        )}
+  1399→      </div>
+  1400→
+  1401→      {/* Team Lead Indicator */}
+  1402→      {isTeamLead && myLeadProject && (
+  1403→        <Alert className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+  1404→          <Crown className="size-4 text-amber-600" />
+  1405→          <AlertDescription className="text-sm">
+  1406→            Anda adalah <span className="font-semibold">Team Lead</span> proyek{' '}
+  1407→            <span className="font-semibold text-amber-700 dark:text-amber-400">
+  1408→              {myLeadProject.name}
+  1409→            </span>
+  1410→            . Anda berwenang menunjuk Co-Assignee dan mengelola blocker.
+  1411→          </AlertDescription>
+  1412→        </Alert>
+  1413→      )}
+  1414→
+  1415→      {/* My Projects & Teams */}
+  1416→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  1417→        {myProjects.map((project) => {
+  1418→          const isLeadOfThisProject = project.teamLeadId === currentUser.id;
+  1419→          const teamLead = getUserById(project.teamLeadId);
+  1420→          const isDone = project.status === 'done';
+  1421→
+  1422→          return (
+  1423→            <Card
+  1424→              key={project.id}
+  1425→              className={`border ${
+  1426→                isDone
+  1427→                  ? 'border-slate-200 dark:border-slate-700 opacity-70'
+  1428→                  : 'border-emerald-200 dark:border-emerald-800'
+  1429→              }`}
+  1430→            >
+  1431→              <CardHeader className="pb-2">
+  1432→                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+  1433→                  {project.name}
+  1434→                  <Badge
+  1435→                    variant="outline"
+  1436→                    className={`text-[10px] ${
+  1437→                      project.status === 'active'
+  1438→                        ? 'border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-400'
+  1439→                        : 'border-slate-300 text-slate-500'
+  1440→                    }`}
+  1441→                  >
+  1442→                    {project.status}
+  1443→                  </Badge>
+  1444→                  {isLeadOfThisProject && (
+  1445→                    <Badge className="text-[10px] bg-amber-100 text-amber-700 border-0">
+  1446→                      <Crown className="size-3 mr-0.5" /> TL
+  1447→                    </Badge>
+  1448→                  )}
+  1449→                </CardTitle>
+  1450→                <CardDescription className="text-xs">
+  1451→                  TL: {teamLead?.name} | {project.methodology.toUpperCase()}
+  1452→                </CardDescription>
+  1453→              </CardHeader>
+  1454→              <CardContent className="pt-0">
+  1455→                <div className="space-y-1.5">
+  1456→                  {project.memberIds.map((mId) => {
+  1457→                    const member = getUserById(mId);
+  1458→                    if (!member) return null;
+  1459→                    const isLead = project.teamLeadId === mId;
+  1460→                    const capacity = getCapacityStatus(mId);
+  1461→                    const memberTickets = extendedTickets.filter(
+  1462→                      (t) => t.projectId === project.id && t.assigneeId === mId && t.status !== 'done'
+  1463→                    );
+  1464→
+  1465→                    return (
+  1466→                      <div
+  1467→                        key={mId}
+  1468→                        className={`flex items-center gap-2 p-2 rounded-lg text-xs ${
+  1469→                          isLead
+  1470→                            ? 'bg-amber-50/50 dark:bg-amber-900/10 ring-1 ring-amber-200/50 dark:ring-amber-800/30'
+  1471→                            : 'bg-slate-50/50 dark:bg-slate-800/20'
+  1472→                        }`}
+  1473→                      >
+  1474→                        <Avatar className="size-6">
+  1475→                          <AvatarFallback className="text-[9px] bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+  1476→                            {member.avatar}
+  1477→                          </AvatarFallback>
+  1478→                        </Avatar>
+  1479→                        <div className="flex-1 min-w-0">
+  1480→                          <div className="font-medium flex items-center gap-1">
+  1481→                            <span className="truncate">{member.name}</span>
+  1482→                            {isLead && <Crown className="size-3 text-amber-500 flex-shrink-0" />}
+  1483→                          </div>
+  1484→                          <div className="text-[10px] text-muted-foreground">{member.position}</div>
+  1485→                        </div>
+  1486→                        <Badge className={`text-[9px] px-1 py-0 ${capacity.colorClass}`}>
+  1487→                          {capacity.label}
+  1488→                        </Badge>
+  1489→                        {memberTickets.length > 0 && (
+  1490→                          <Badge variant="outline" className="text-[9px] px-1 py-0">
+  1491→                            {memberTickets.length} tugas
+  1492→                          </Badge>
+  1493→                        )}
+  1494→                      </div>
+  1495→                    );
+  1496→                  })}
+  1497→                </div>
+  1498→              </CardContent>
+  1499→            </Card>
+  1500→          );
+  1501→        })}
+  1502→      </div>
+  1503→
+  1504→      {/* My Co-Assignee Assignments */}
+  1505→      {myCoAssigneeTickets.length > 0 && (
+  1506→        <Card className="border-teal-200 dark:border-teal-800">
+  1507→          <CardHeader>
+  1508→            <CardTitle className="text-base flex items-center gap-2">
+  1509→              <GitMerge className="size-5 text-teal-600" />
+  1510→              Penugasan Co-Assignee Saya
+  1511→            </CardTitle>
+  1512→            <CardDescription>
+  1513→              Tiket di mana Anda terlibat sebagai PIC atau Co-Assignee
+  1514→            </CardDescription>
+  1515→          </CardHeader>
+  1516→          <CardContent>
+  1517→            <div className="space-y-2">
+  1518→              {myCoAssigneeTickets.map((ticket) => {
+  1519→                const project = getProjectById(ticket.projectId);
+  1520→                const isPIC = ticket.assigneeId === currentUser.id;
+  1521→                const partner = isPIC
+  1522→                  ? getUserById(ticket.coAssigneeId!)
+  1523→                  : getUserById(ticket.assigneeId);
+  1524→
+  1525→                return (
+  1526→                  <div
+  1527→                    key={ticket.id}
+  1528→                    className="flex items-center gap-2 p-2 rounded-lg border border-teal-200/50 dark:border-teal-800/30 bg-teal-50/20 dark:bg-teal-950/5"
+  1529→                  >
+  1530→                    <Badge
+  1531→                      className={`text-[10px] border-0 ${
+  1532→                        isPIC ? 'bg-emerald-100 text-emerald-700' : 'bg-teal-100 text-teal-700'
+  1533→                      }`}
+  1534→                    >
+  1535→                      {isPIC ? 'PIC' : 'Co-Assignee'}
+  1536→                    </Badge>
+  1537→                    <div className="flex-1 min-w-0">
+  1538→                      <div className="text-xs font-medium truncate">{ticket.title}</div>
+  1539→                      <div className="text-[10px] text-muted-foreground">
+  1540→                        {project?.name} ↔ {partner?.name}
+  1541→                      </div>
+  1542→                    </div>
+  1543→                    {ticket.status === 'blocked' && (
+  1544→                      <Badge className="text-[10px] bg-red-100 text-red-700 border-0">
+  1545→                        <Ban className="size-3 mr-0.5" /> Blocked
+  1546→                      </Badge>
+  1547→                    )}
+  1548→                  </div>
+  1549→                );
+  1550→              })}
+  1551→            </div>
+  1552→          </CardContent>
+  1553→        </Card>
+  1554→      )}
+  1555→    </div>
+  1556→  );
+  1557→}
+  1558→

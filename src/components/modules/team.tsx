@@ -11,7 +11,7 @@ import {
   mockHandovers,
   mockIdleRecords,
 } from '@/lib/mock-data';
-import type { User, Project, Ticket } from '@/lib/types';
+import type { User, Project, Ticket, KaryawanSubRole, ProjectHistory } from '@/lib/types';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +48,15 @@ import {
   Info,
   XCircle,
   Award,
+  TestTube2,
+  Code2,
+  Server,
+  Palette,
+  Wrench,
+  FolderOpen,
+  FileText,
+  ListChecks,
+  GitPullRequest,
 } from 'lucide-react';
 
 import {
@@ -62,6 +71,37 @@ import {
   Cell,
   Legend,
 } from 'recharts';
+
+// ============================================================
+// SubRole helpers
+// ============================================================
+const subRoleConfig: Record<KaryawanSubRole, { label: string; icon: typeof Code2; colorClass: string }> = {
+  backend_developer: { label: 'Backend Dev', icon: Server, colorClass: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border-teal-200 dark:border-teal-800' },
+  frontend_developer: { label: 'Frontend Dev', icon: Code2, colorClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' },
+  qa: { label: 'QA', icon: TestTube2, colorClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
+  technical_leader: { label: 'Technical Leader', icon: Crown, colorClass: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
+  ui_ux_designer: { label: 'UI/UX Designer', icon: Palette, colorClass: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 border-rose-200 dark:border-rose-800' },
+  devops: { label: 'DevOps', icon: Wrench, colorClass: 'bg-slate-100 text-slate-700 dark:bg-slate-800/40 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
+};
+
+function SubRoleBadge({ subRole }: { subRole?: KaryawanSubRole }) {
+  if (!subRole) return null;
+  const cfg = subRoleConfig[subRole];
+  const Icon = cfg.icon;
+  return (
+    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${cfg.colorClass}`}>
+      <Icon className="size-3 mr-0.5" />
+      {cfg.label}
+    </Badge>
+  );
+}
+
+// ============================================================
+// Mock Project History
+// ============================================================
+const mockProjectHistory: ProjectHistory[] = [
+  { projectId: 'p5', projectName: 'Design System v3', completedAt: '2025-01-10', teamLeadId: 'u2', teamLeadName: 'Andi Pratama', finalKPIAverages: 88.5 },
+];
 
 // ============================================================
 // Extended mock data for co-assignees & blocked tickets
@@ -206,7 +246,7 @@ export function TeamModule() {
 
       {/* HRD/Admin Tabs */}
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 h-auto gap-1 bg-emerald-50/50 dark:bg-emerald-950/20 p-1">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 h-auto gap-1 bg-emerald-50/50 dark:bg-emerald-950/20 p-1">
           <TabsTrigger
             value="overview"
             className="text-xs sm:text-sm data-[state=active]:bg-emerald-600 data-[state=active]:text-white"
@@ -249,6 +289,27 @@ export function TeamModule() {
             <Award className="size-3.5 mr-1 hidden sm:inline" />
             KPI Fairness
           </TabsTrigger>
+          <TabsTrigger
+            value="qa-double-job"
+            className="text-xs sm:text-sm data-[state=active]:bg-amber-600 data-[state=active]:text-white"
+          >
+            <TestTube2 className="size-3.5 mr-1 hidden sm:inline" />
+            QA Double Job
+          </TabsTrigger>
+          <TabsTrigger
+            value="project-history"
+            className="text-xs sm:text-sm data-[state=active]:bg-emerald-600 data-[state=active]:text-white"
+          >
+            <FolderOpen className="size-3.5 mr-1 hidden sm:inline" />
+            History
+          </TabsTrigger>
+          <TabsTrigger
+            value="ticket-auth"
+            className="text-xs sm:text-sm data-[state=active]:bg-teal-600 data-[state=active]:text-white"
+          >
+            <ListChecks className="size-3.5 mr-1 hidden sm:inline" />
+            Wewenang
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-4">
@@ -268,6 +329,15 @@ export function TeamModule() {
         </TabsContent>
         <TabsContent value="kpi" className="mt-4">
           <KPIFairnessPanel />
+        </TabsContent>
+        <TabsContent value="qa-double-job" className="mt-4">
+          <QADoubleJobPanel />
+        </TabsContent>
+        <TabsContent value="project-history" className="mt-4">
+          <ProjectHistoryPanel />
+        </TabsContent>
+        <TabsContent value="ticket-auth" className="mt-4">
+          <TicketAuthorityPanel />
         </TabsContent>
       </Tabs>
     </div>
@@ -516,20 +586,33 @@ function TeamLeadPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Explanation Panel */}
+      {/* Explanation Panel — TEMPORER */}
       <Alert className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
         <Crown className="size-4 text-amber-600" />
-        <AlertDescription className="text-sm">
-          <span className="font-semibold text-amber-800 dark:text-amber-300">
-            Jabatan Ketua Tim adalah atribut SEMENTARA.
-          </span>{' '}
-          Ketua Tim ditunjuk per proyek dan berlaku selama proyek masih aktif. Saat status proyek ={' '}
-          <Badge variant="outline" className="text-[10px] border-slate-300 text-slate-600">
-            Done
-          </Badge>
-          , akses Team Lead akan{' '}
-          <span className="font-semibold">dicabut otomatis</span> dan KPI dihitung berdasarkan
-          kontribusi aktual.
+        <AlertDescription className="text-sm space-y-2">
+          <div>
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              Jabatan Ketua Tim adalah atribut TEMPORER (bukan permanen).
+            </span>{' '}
+            Ketua Tim ditunjuk per proyek oleh HRD dan berlaku <span className="font-semibold">selama proyek masih aktif</span>.
+          </div>
+          <div className="rounded-lg border border-amber-300/50 bg-amber-100/40 dark:border-amber-700/30 dark:bg-amber-900/20 p-2.5 space-y-1.5">
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+              <Shield className="size-3.5" />
+              Mekanisme Otorisasi Otomatis
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Menu otorisasi terbuka otomatis saat ditunjuk oleh HRD dan tertutup otomatis ketika proyek selesai.
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Saat status proyek ={' '}
+              <Badge variant="outline" className="text-[10px] border-slate-300 text-slate-600 mx-0.5">
+                Done
+              </Badge>
+              , akses Ketua Tim akan{' '}
+              <span className="font-semibold">dicabut otomatis oleh sistem</span> dan proyek masuk ke Project History pada HRD.
+            </p>
+          </div>
         </AlertDescription>
       </Alert>
 
@@ -569,7 +652,10 @@ function TeamLeadPanel() {
                         {lead.name}
                         <Crown className="size-3.5 text-amber-500" />
                       </div>
-                      <div className="text-xs text-muted-foreground">{lead.position}</div>
+                      <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                        {lead.position}
+                        <SubRoleBadge subRole={lead.subRole} />
+                      </div>
                       {kpi && (
                         <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
                           KPI: {kpi.totalScore} | Burnout: {kpi.burnoutIndex}%
@@ -1363,7 +1449,408 @@ function KPIFairnessPanel() {
 }
 
 // ============================================================
-// 7. My Team View (Karyawan)
+// 7. QA Double Job Scenario Panel
+// ============================================================
+function QADoubleJobPanel() {
+  const { currentUser } = useAppStore();
+  const isHRD = currentUser?.role === 'hrd';
+
+  // QA capacity per project
+  const projectQACapacity = mockProjects
+    .filter(p => p.status === 'active')
+    .map(p => {
+      const qaMembers = p.memberIds
+        .map(mId => mockUsers.find(u => u.id === mId))
+        .filter(u => u?.subRole === 'qa');
+      const readyForQA = mockTickets.filter(t => t.projectId === p.id && t.status === 'ready_for_qa').length;
+      const wipLimit = p.wipLimit ?? 3;
+      const isOverloaded = readyForQA >= wipLimit;
+      const isWarning = readyForQA >= wipLimit * 0.75;
+      return { project: p, qaMembers, readyForQA, wipLimit, isOverloaded, isWarning };
+    });
+
+  // Idle QA from other projects
+  const idleQAUsers = mockUsers.filter(u =>
+    u.subRole === 'qa' &&
+    !mockProjects.some(p => p.status === 'active' && p.memberIds.includes(u.id))
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Scenario Explanation */}
+      <Alert className="border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+        <TestTube2 className="size-4 text-amber-600" />
+        <AlertDescription className="text-sm">
+          <span className="font-semibold text-amber-800 dark:text-amber-300">
+            Skenario Double Job QA:
+          </span>{' '}
+          Jika QA di proyek A sakit atau beban pengujiannya sangat tinggi, HRD dapat menarik QA dari proyek B yang sedang Idle untuk membantu sebagai Double Job QA.
+        </AlertDescription>
+      </Alert>
+
+      {/* QA Capacity per Project */}
+      <Card className="border-emerald-200 dark:border-emerald-800">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <TestTube2 className="size-5 text-amber-600" />
+            Kapasitas QA per Proyek
+          </CardTitle>
+          <CardDescription>Jumlah tiket Ready for QA vs WIP Limit</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {projectQACapacity.map(({ project, qaMembers, readyForQA, wipLimit, isOverloaded, isWarning }) => (
+              <div
+                key={project.id}
+                className={`rounded-lg border p-4 ${
+                  isOverloaded
+                    ? 'border-red-300 bg-red-50/40 dark:border-red-800/40 dark:bg-red-950/20'
+                    : isWarning
+                      ? 'border-amber-300 bg-amber-50/40 dark:border-amber-800/40 dark:bg-amber-950/20'
+                      : 'border-emerald-200 bg-emerald-50/30 dark:border-emerald-800/30 dark:bg-emerald-950/10'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{project.name}</span>
+                    {isOverloaded && (
+                      <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 text-[10px]">
+                        <AlertTriangle className="size-3 mr-0.5" />
+                        QA Overloaded!
+                      </Badge>
+                    )}
+                    {!isOverloaded && isWarning && (
+                      <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-[10px]">
+                        Mendekati Limit
+                      </Badge>
+                    )}
+                  </div>
+                  <Badge variant="outline" className={isOverloaded ? 'border-red-300 text-red-600' : 'border-emerald-300 text-emerald-600'}>
+                    {readyForQA} / {wipLimit} WIP
+                  </Badge>
+                </div>
+
+                {/* QA Members */}
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {qaMembers.length > 0 ? qaMembers.map(qa => (
+                    <div key={qa!.id} className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-900/20 text-xs">
+                      <Avatar className="size-4">
+                        <AvatarFallback className="text-[8px] bg-amber-100 dark:bg-amber-900/40">{qa!.avatar}</AvatarFallback>
+                      </Avatar>
+                      <span>{qa!.name.split(' ')[0]}</span>
+                    </div>
+                  )) : (
+                    <span className="text-xs text-muted-foreground italic">Tidak ada QA di proyek ini</span>
+                  )}
+                </div>
+
+                {/* Overloaded Warning */}
+                {isOverloaded && (
+                  <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 mt-1">
+                    <AlertTriangle className="size-3.5" />
+                    <span>Tim QA kelelahan — Pertimbangkan Double Job QA dari proyek lain</span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Idle QA Available */}
+      <Card className="border-teal-200 dark:border-teal-800">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users className="size-5 text-teal-600" />
+            QA Idle Tersedia
+          </CardTitle>
+          <CardDescription>QA yang tidak terikat proyek aktif dan dapat ditarik</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {idleQAUsers.length > 0 ? (
+            <div className="space-y-2">
+              {idleQAUsers.map(qa => (
+                <div key={qa.id} className="flex items-center justify-between p-3 rounded-lg border border-teal-200/50 dark:border-teal-800/30 bg-teal-50/20 dark:bg-teal-950/5">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="size-8">
+                      <AvatarFallback className="text-xs bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">{qa.avatar}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <p className="text-sm font-medium">{qa.name}</p>
+                      <p className="text-xs text-muted-foreground">{qa.position}</p>
+                    </div>
+                  </div>
+                  {isHRD && (
+                    <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white text-xs">
+                      <TestTube2 className="size-3 mr-1" />
+                      Double Job QA
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-6 text-muted-foreground">
+              <TestTube2 className="size-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Semua QA sedang terikat proyek aktif</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ============================================================
+// 8. Project History Panel (HRD)
+// ============================================================
+function ProjectHistoryPanel() {
+  const doneProjects = mockProjects.filter(p => p.status === 'done');
+
+  return (
+    <div className="space-y-6">
+      {/* Explanation */}
+      <Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
+        <FolderOpen className="size-4 text-emerald-600" />
+        <AlertDescription className="text-sm">
+          <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+            Project History:
+          </span>{' '}
+          Proyek yang selesai masuk Project History pada HRD. Akses Ketua Tim otomatis dicabut oleh sistem saat proyek selesai.
+        </AlertDescription>
+      </Alert>
+
+      {/* Done Projects List */}
+      <Card className="border-emerald-200 dark:border-emerald-800">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <FolderOpen className="size-5 text-emerald-600" />
+            Proyek Selesai
+          </CardTitle>
+          <CardDescription>Riwayat proyek yang telah selesai dan akses TL yang telah dicabut</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {doneProjects.length === 0 && mockProjectHistory.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <FolderOpen className="size-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Belum ada proyek yang selesai</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {doneProjects.map(p => {
+                const teamLead = getUserById(p.teamLeadId);
+                const historyEntry = mockProjectHistory.find(h => h.projectId === p.id);
+                return (
+                  <div key={p.id} className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold">{p.name}</span>
+                        <Badge variant="outline" className="text-[10px] border-slate-300 text-slate-500">
+                          {p.methodology}
+                        </Badge>
+                      </div>
+                      <Badge className="bg-slate-100 text-slate-600 dark:bg-slate-800/50 dark:text-slate-300 text-[10px]">
+                        <CheckCircle className="size-3 mr-0.5" />
+                        Selesai
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <Crown className="size-3 text-amber-500" />
+                        Mantan TL: <span className="font-medium text-foreground">{teamLead?.name || p.teamLeadName}</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Briefcase className="size-3" />
+                        Deadline: {p.deadline}
+                      </span>
+                      {historyEntry && (
+                        <span className="flex items-center gap-1">
+                          <Award className="size-3 text-emerald-500" />
+                          Rata-rata KPI: {historyEntry.finalKPIAverages}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 p-2 rounded-md bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/30 dark:border-amber-800/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                      <Shield className="size-3" />
+                      Akses Ketua Tim otomatis dicabut oleh sistem
+                    </div>
+                  </div>
+                );
+              })}
+              {mockProjectHistory.filter(h => !doneProjects.find(p => p.id === h.projectId)).map(h => (
+                <div key={h.projectId} className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/20">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-sm font-semibold">{h.projectName}</span>
+                    <Badge className="bg-slate-100 text-slate-600 dark:bg-slate-800/50 dark:text-slate-300 text-[10px]">
+                      <CheckCircle className="size-3 mr-0.5" />
+                      Selesai
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Crown className="size-3 text-amber-500" />
+                      Mantan TL: <span className="font-medium text-foreground">{h.teamLeadName}</span>
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Award className="size-3 text-emerald-500" />
+                      Rata-rata KPI: {h.finalKPIAverages}
+                    </span>
+                    <span>Selesai: {h.completedAt}</span>
+                  </div>
+                  <div className="mt-2 p-2 rounded-md bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/30 dark:border-amber-800/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                    <Shield className="size-3" />
+                    Akses Ketua Tim otomatis dicabut oleh sistem
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ============================================================
+// 9. Wewenang Pembuatan Tiket Panel
+// ============================================================
+function TicketAuthorityPanel() {
+  return (
+    <div className="space-y-6">
+      {/* Explanation */}
+      <Alert className="border-teal-200 bg-teal-50/50 dark:border-teal-800 dark:bg-teal-950/20">
+        <ListChecks className="size-4 text-teal-600" />
+        <AlertDescription className="text-sm">
+          <span className="font-semibold text-teal-800 dark:text-teal-300">
+            Wewenang Pembuatan Tiket:
+          </span>{' '}
+          Hanya Team Lead dan Developer yang dapat membuat tiket, dengan wewenang dan cakupan yang berbeda.
+        </AlertDescription>
+      </Alert>
+
+      {/* Team Leader Authority */}
+      <Card className="border-amber-200 dark:border-amber-800">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Crown className="size-5 text-amber-500" />
+            Team Leader — Pembuatan Tiket Fitur Utama
+          </CardTitle>
+          <CardDescription>Membuat tiket untuk fitur/modul utama proyek</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border border-amber-200 bg-gradient-to-br from-amber-50/60 to-amber-100/20 p-4 dark:from-amber-950/20 dark:to-amber-900/5 dark:border-amber-800/30">
+            <div className="flex items-center gap-2 mb-3">
+              <Crown className="size-4 text-amber-600" />
+              <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">Wewenang Team Leader</span>
+            </div>
+            <ul className="space-y-2 text-sm text-amber-700 dark:text-amber-300">
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-amber-500 mt-0.5 shrink-0" />
+                <span>Membuat tiket untuk <span className="font-semibold">main features / modules</span> (epic-level)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-amber-500 mt-0.5 shrink-0" />
+                <span>Menetapkan prioritas dan assignee untuk tiket utama</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-amber-500 mt-0.5 shrink-0" />
+                <span>Mengatur SLA dan deadline per tiket fitur</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-amber-500 mt-0.5 shrink-0" />
+                <span>Menunjuk Co-Assignee untuk tiket yang memerlukan kolaborasi</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Example */}
+          <div className="p-3 rounded-lg bg-muted border border-slate-200 dark:border-slate-700">
+            <p className="text-xs font-medium text-muted-foreground mb-2">Contoh Tiket Team Leader:</p>
+            <div className="space-y-1.5">
+              {[
+                'Implement product catalog API',
+                'Design product detail page',
+                'Setup payment gateway integration',
+              ].map(title => (
+                <div key={title} className="flex items-center gap-2 text-xs">
+                  <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 text-[10px] border-0">TL</Badge>
+                  <Badge variant="outline" className="text-[10px] border-emerald-300 text-emerald-600">feature</Badge>
+                  <span className="font-medium">{title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Developer Authority */}
+      <Card className="border-emerald-200 dark:border-emerald-800">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Code2 className="size-5 text-emerald-600" />
+            Developer — Pembuatan Sub-Tugas Teknis
+          </CardTitle>
+          <CardDescription>Membuat sub-tugas untuk pekerjaan teknis mikro</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border border-emerald-200 bg-gradient-to-br from-emerald-50/60 to-emerald-100/20 p-4 dark:from-emerald-950/20 dark:to-emerald-900/5 dark:border-emerald-800/30">
+            <div className="flex items-center gap-2 mb-3">
+              <Code2 className="size-4 text-emerald-600" />
+              <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">Wewenang Developer</span>
+            </div>
+            <ul className="space-y-2 text-sm text-emerald-700 dark:text-emerald-300">
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-emerald-500 mt-0.5 shrink-0" />
+                <span>Membuat <span className="font-semibold">sub-tugas</span> untuk technical micro work</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-emerald-500 mt-0.5 shrink-0" />
+                <span>Self-assign sub-tugas yang mereka buat (Pull System)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-emerald-500 mt-0.5 shrink-0" />
+                <span>Memecah tiket fitur menjadi tugas-tugas teknis yang lebih kecil</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle className="size-4 text-emerald-500 mt-0.5 shrink-0" />
+                <span>Menandai tiket dengan label teknis (frontend, backend, ui_ux)</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Example */}
+          <div className="p-3 rounded-lg bg-muted border border-slate-200 dark:border-slate-700">
+            <p className="text-xs font-medium text-muted-foreground mb-2">Contoh Sub-Tugas Developer:</p>
+            <div className="space-y-1.5">
+              {[
+                'Setup product DB migration',
+                'Write unit tests for cart logic',
+                'Implement caching layer for API',
+              ].map(title => (
+                <div key={title} className="flex items-center gap-2 text-xs">
+                  <Badge className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 text-[10px] border-0">Dev</Badge>
+                  <Badge variant="outline" className="text-[10px] border-teal-300 text-teal-600">sub-task</Badge>
+                  <span className="font-medium">{title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Pull System Note */}
+      <Alert className="border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20">
+        <GitPullRequest className="size-4 text-emerald-600" />
+        <AlertDescription className="text-sm text-emerald-800 dark:text-emerald-200">
+          <span className="font-semibold">Pull System:</span> Meskipun Developer membuat tiket baru di To Do List, tiket tersebut tidak otomatis menjadi miliknya. Tiket masuk ke antrean To Do List umum dan baru resmi diampu saat ada Developer yang menariknya (Pull).
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+}
+
+// ============================================================
+// 7b. My Team View (Karyawan)
 // ============================================================
 function MyTeamView() {
   const { currentUser } = useAppStore();

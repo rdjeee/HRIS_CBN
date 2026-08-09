@@ -1,0 +1,879 @@
+     1→'use client';
+     2→
+     3→import { useState } from 'react';
+     4→import { mockKPI, mockUsers, mockBurnoutAlerts } from '@/lib/mock-data';
+     5→import { useAppStore } from '@/lib/store';
+     6→import type { KPIRecord, User } from '@/lib/types';
+     7→
+     8→// shadcn/ui
+     9→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+    10→import { Badge } from '@/components/ui/badge';
+    11→import { Button } from '@/components/ui/button';
+    12→import {
+    13→  Dialog,
+    14→  DialogContent,
+    15→  DialogHeader,
+    16→  DialogTitle,
+    17→  DialogDescription,
+    18→  DialogTrigger,
+    19→} from '@/components/ui/dialog';
+    20→import { Progress } from '@/components/ui/progress';
+    21→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    22→import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+    23→import { Alert, AlertDescription } from '@/components/ui/alert';
+    24→
+    25→// recharts
+    26→import {
+    27→  RadarChart,
+    28→  PolarGrid,
+    29→  PolarAngleAxis,
+    30→  PolarRadiusAxis,
+    31→  Radar,
+    32→  BarChart,
+    33→  Bar,
+    34→  XAxis,
+    35→  YAxis,
+    36→  Tooltip,
+    37→  ResponsiveContainer,
+    38→  Cell,
+    39→} from 'recharts';
+    40→
+    41→// lucide-react
+    42→import {
+    43→  BarChart3,
+    44→  AlertTriangle,
+    45→  TrendingUp,
+    46→  TrendingDown,
+    47→  Award,
+    48→  Heart,
+    49→  Shield,
+    50→  Info,
+    51→  ChevronRight,
+    52→  Flame,
+    53→  Target,
+    54→  Users,
+    55→  CheckCircle2,
+    56→  XCircle,
+    57→} from 'lucide-react';
+    58→
+    59→// ============================================================
+    60→// Helpers
+    61→// ============================================================
+    62→
+    63→function getScoreColor(score: number): string {
+    64→  if (score >= 90) return 'text-emerald-600 dark:text-emerald-400';
+    65→  if (score >= 80) return 'text-amber-600 dark:text-amber-400';
+    66→  return 'text-red-600 dark:text-red-400';
+    67→}
+    68→
+    69→function getScoreBgClass(score: number): string {
+    70→  if (score >= 90) return 'bg-emerald-500';
+    71→  if (score >= 80) return 'bg-amber-500';
+    72→  return 'bg-red-500';
+    73→}
+    74→
+    75→function getBurnoutColor(index: number): string {
+    76→  if (index <= 30) return 'text-emerald-600 dark:text-emerald-400';
+    77→  if (index <= 50) return 'text-amber-600 dark:text-amber-400';
+    78→  return 'text-red-600 dark:text-red-400';
+    79→}
+    80→
+    81→function getBurnoutBg(index: number): string {
+    82→  if (index <= 30) return 'bg-emerald-500';
+    83→  if (index <= 50) return 'bg-amber-500';
+    84→  return 'bg-red-500';
+    85→}
+    86→
+    87→function getBurnoutLabel(index: number): string {
+    88→  if (index <= 30) return 'Rendah';
+    89→  if (index <= 50) return 'Sedang';
+    90→  return 'Tinggi';
+    91→}
+    92→
+    93→function getRiskLevelColor(level: string): string {
+    94→  switch (level) {
+    95→    case 'high': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+    96→    case 'medium': return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
+    97→    case 'low': return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
+    98→    default: return 'bg-gray-100 text-gray-700';
+    99→  }
+   100→}
+   101→
+   102→function getRiskLevelDot(level: string): string {
+   103→  switch (level) {
+   104→    case 'high': return 'bg-red-500';
+   105→    case 'medium': return 'bg-amber-500';
+   106→    case 'low': return 'bg-emerald-500';
+   107→    default: return 'bg-gray-500';
+   108→  }
+   109→}
+   110→
+   111→function getUserById(userId: string): User | undefined {
+   112→  return mockUsers.find(u => u.id === userId);
+   113→}
+   114→
+   115→// Mock trend data for "My KPI" view
+   116→const mockTrendData = [
+   117→  { period: '2024-Q2', score: 82 },
+   118→  { period: '2024-Q3', score: 85 },
+   119→  { period: '2024-Q4', score: 88 },
+   120→  { period: '2025-Q1', score: 91 },
+   121→];
+   122→
+   123→// Team average for radar comparison
+   124→const teamAverage = {
+   125→  quality: Math.round(mockKPI.reduce((s, k) => s + k.qualityScore, 0) / mockKPI.length),
+   126→  delivery: Math.round(mockKPI.reduce((s, k) => s + k.deliveryScore, 0) / mockKPI.length),
+   127→  collaboration: Math.round(mockKPI.reduce((s, k) => s + k.collaborationScore, 0) / mockKPI.length),
+   128→  attendance: Math.round(mockKPI.reduce((s, k) => s + k.attendanceScore, 0) / mockKPI.length),
+   129→};
+   130→
+   131→// ============================================================
+   132→// Sub-components
+   133→// ============================================================
+   134→
+   135→function KPIScoreBadge({ score, label }: { score: number; label: string }) {
+   136→  return (
+   137→    <div className="flex flex-col items-center gap-0.5">
+   138→      <span className="text-xs text-muted-foreground">{label}</span>
+   139→      <span className={`text-sm font-semibold ${getScoreColor(score)}`}>{score}</span>
+   140→    </div>
+   141→  );
+   142→}
+   143→
+   144→// --- KPI Card for HRD Overview ---
+   145→function KPICard({ kpi, onClick }: { kpi: KPIRecord; onClick: () => void }) {
+   146→  const user = getUserById(kpi.userId);
+   147→  if (!user) return null;
+   148→
+   149→  return (
+   150→    <Card
+   151→      className="border-emerald-200/60 dark:border-emerald-800/40 hover:border-emerald-400 dark:hover:border-emerald-600 transition-colors cursor-pointer"
+   152→      onClick={onClick}
+   153→    >
+   154→      <CardHeader className="pb-3">
+   155→        <div className="flex items-center gap-3">
+   156→          <Avatar className="size-10 border border-emerald-200 dark:border-emerald-700">
+   157→            <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+   158→              {user.avatar}
+   159→            </AvatarFallback>
+   160→          </Avatar>
+   161→          <div className="flex-1 min-w-0">
+   162→            <CardTitle className="text-sm font-semibold truncate">{user.name}</CardTitle>
+   163→            <CardDescription className="text-xs truncate">{user.position}</CardDescription>
+   164→          </div>
+   165→          <div className="flex flex-col items-end">
+   166→            <span className={`text-2xl font-bold ${getScoreColor(kpi.totalScore)}`}>
+   167→              {kpi.totalScore}
+   168→            </span>
+   169→            <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Total</span>
+   170→          </div>
+   171→        </div>
+   172→      </CardHeader>
+   173→      <CardContent className="space-y-3">
+   174→        {/* Mini progress bar for total score */}
+   175→        <div className="space-y-1">
+   176→          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+   177→            <div
+   178→              className={`h-full rounded-full transition-all ${getScoreBgClass(kpi.totalScore)}`}
+   179→              style={{ width: `${kpi.totalScore}%` }}
+   180→            />
+   181→          </div>
+   182→        </div>
+   183→
+   184→        {/* Score breakdown */}
+   185→        <div className="grid grid-cols-4 gap-1">
+   186→          <KPIScoreBadge score={kpi.qualityScore} label="Quality" />
+   187→          <KPIScoreBadge score={kpi.deliveryScore} label="Delivery" />
+   188→          <KPIScoreBadge score={kpi.collaborationScore} label="Kolaborasi" />
+   189→          <KPIScoreBadge score={kpi.attendanceScore} label="Absensi" />
+   190→        </div>
+   191→
+   192→        {/* Double Job Bonus */}
+   193→        {kpi.doubleJobBonus > 0 && (
+   194→          <div className="flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-900/20 rounded-md px-2 py-1">
+   195→            <Award className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+   196→            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+   197→              Double Job Bonus: +{kpi.doubleJobBonus} pts
+   198→            </span>
+   199→          </div>
+   200→        )}
+   201→
+   202→        {/* Completion & Burnout */}
+   203→        <div className="flex items-center justify-between text-xs">
+   204→          <span className="text-muted-foreground">
+   205→            Completion: <span className="font-medium text-foreground">{kpi.completionRate}%</span>
+   206→          </span>
+   207→          <span className="flex items-center gap-1">
+   208→            <Heart className={`size-3 ${getBurnoutColor(kpi.burnoutIndex)}`} />
+   209→            <span className={`font-medium ${getBurnoutColor(kpi.burnoutIndex)}`}>
+   210→              Burnout: {kpi.burnoutIndex} ({getBurnoutLabel(kpi.burnoutIndex)})
+   211→            </span>
+   212→          </span>
+   213→        </div>
+   214→
+   215→        {/* Carryover & Bug counts */}
+   216→        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+   217→          {kpi.carryoverCount > 0 && (
+   218→            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400">
+   219→              {kpi.carryoverCount} Carryover
+   220→            </Badge>
+   221→          )}
+   222→          {kpi.bugCount > 0 && (
+   223→            <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-red-300 text-red-700 dark:border-red-700 dark:text-red-400">
+   224→              {kpi.bugCount} Bug
+   225→            </Badge>
+   226→          )}
+   227→          {kpi.carryoverCount === 0 && kpi.bugCount === 0 && (
+   228→            <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+   229→              <CheckCircle2 className="size-3" /> No issues
+   230→            </span>
+   231→          )}
+   232→        </div>
+   233→      </CardContent>
+   234→    </Card>
+   235→  );
+   236→}
+   237→
+   238→// --- KPI Detail Dialog ---
+   239→function KPIDetailDialog({ kpi, open, onOpenChange }: { kpi: KPIRecord; open: boolean; onOpenChange: (open: boolean) => void }) {
+   240→  const user = getUserById(kpi.userId);
+   241→  if (!user) return null;
+   242→
+   243→  const radarData = [
+   244→    { dimension: 'Quality', value: kpi.qualityScore, fullMark: 100 },
+   245→    { dimension: 'Delivery', value: kpi.deliveryScore, fullMark: 100 },
+   246→    { dimension: 'Kolaborasi', value: kpi.collaborationScore, fullMark: 100 },
+   247→    { dimension: 'Absensi', value: kpi.attendanceScore, fullMark: 100 },
+   248→  ];
+   249→
+   250→  return (
+   251→    <Dialog open={open} onOpenChange={onOpenChange}>
+   252→      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+   253→        <DialogHeader>
+   254→          <DialogTitle className="flex items-center gap-2">
+   255→            <BarChart3 className="size-5 text-emerald-600" />
+   256→            Detail KPI — {user.name}
+   257→          </DialogTitle>
+   258→          <DialogDescription>
+   259→            Periode: {kpi.period} | {user.position}
+   260→          </DialogDescription>
+   261→        </DialogHeader>
+   262→
+   263→        <div className="space-y-5 pt-2">
+   264→          {/* Total Score */}
+   265→          <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-4">
+   266→            <div>
+   267→              <p className="text-sm text-muted-foreground">Total KPI Score</p>
+   268→              <p className={`text-4xl font-bold ${getScoreColor(kpi.totalScore)}`}>{kpi.totalScore}</p>
+   269→            </div>
+   270→            <div className="text-right space-y-1">
+   271→              <Badge className={kpi.totalScore >= 90 ? 'bg-emerald-600' : kpi.totalScore >= 80 ? 'bg-amber-600' : 'bg-red-600'}>
+   272→                {kpi.totalScore >= 90 ? 'Excellent' : kpi.totalScore >= 80 ? 'Good' : 'Needs Improvement'}
+   273→              </Badge>
+   274→              {kpi.doubleJobBonus > 0 && (
+   275→                <Badge className="bg-emerald-600 ml-1">+{kpi.doubleJobBonus} DJ Bonus</Badge>
+   276→              )}
+   277→            </div>
+   278→          </div>
+   279→
+   280→          {/* Radar Chart */}
+   281→          <div className="w-full flex justify-center">
+   282→            <ResponsiveContainer width="100%" height={250}>
+   283→              <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+   284→                <PolarGrid stroke="#d4d4d8" />
+   285→                <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 12 }} />
+   286→                <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 10 }} />
+   287→                <Radar
+   288→                  name={user.name}
+   289→                  dataKey="value"
+   290→                  stroke="#10b981"
+   291→                  fill="#10b981"
+   292→                  fillOpacity={0.3}
+   293→                />
+   294→              </RadarChart>
+   295→            </ResponsiveContainer>
+   296→          </div>
+   297→
+   298→          {/* Score Breakdown */}
+   299→          <div className="grid grid-cols-2 gap-3">
+   300→            {[
+   301→              { label: 'Quality of Delivery', score: kpi.qualityScore, icon: <Target className="size-4" /> },
+   302→              { label: 'Delivery Speed', score: kpi.deliveryScore, icon: <TrendingUp className="size-4" /> },
+   303→              { label: 'Kolaborasi', score: kpi.collaborationScore, icon: <Users className="size-4" /> },
+   304→              { label: 'Absensi', score: kpi.attendanceScore, icon: <CheckCircle2 className="size-4" /> },
+   305→            ].map(item => (
+   306→              <div key={item.label} className="border rounded-lg p-3 space-y-2">
+   307→                <div className="flex items-center justify-between">
+   308→                  <span className="text-xs text-muted-foreground flex items-center gap-1.5">{item.icon}{item.label}</span>
+   309→                  <span className={`text-lg font-bold ${getScoreColor(item.score)}`}>{item.score}</span>
+   310→                </div>
+   311→                <Progress value={item.score} className="h-1.5" />
+   312→              </div>
+   313→            ))}
+   314→          </div>
+   315→
+   316→          {/* Additional Metrics */}
+   317→          <div className="grid grid-cols-3 gap-3">
+   318→            <div className="border rounded-lg p-3 text-center space-y-1">
+   319→              <p className="text-xs text-muted-foreground">Completion Rate</p>
+   320→              <p className="text-xl font-semibold">{kpi.completionRate}%</p>
+   321→            </div>
+   322→            <div className="border rounded-lg p-3 text-center space-y-1">
+   323→              <p className="text-xs text-muted-foreground">Carryover</p>
+   324→              <p className={`text-xl font-semibold ${kpi.carryoverCount > 0 ? 'text-amber-600' : ''}`}>{kpi.carryoverCount}</p>
+   325→            </div>
+   326→            <div className="border rounded-lg p-3 text-center space-y-1">
+   327→              <p className="text-xs text-muted-foreground">Bug Count</p>
+   328→              <p className={`text-xl font-semibold ${kpi.bugCount > 0 ? 'text-red-600' : ''}`}>{kpi.bugCount}</p>
+   329→            </div>
+   330→          </div>
+   331→
+   332→          {/* Burnout */}
+   333→          <div className="border rounded-lg p-3 space-y-2">
+   334→            <div className="flex items-center justify-between">
+   335→              <span className="text-sm font-medium flex items-center gap-1.5">
+   336→                <Flame className="size-4 text-red-500" /> Burnout Index
+   337→              </span>
+   338→              <span className={`text-lg font-bold ${getBurnoutColor(kpi.burnoutIndex)}`}>
+   339→                {kpi.burnoutIndex} — {getBurnoutLabel(kpi.burnoutIndex)}
+   340→              </span>
+   341→            </div>
+   342→            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+   343→              <div
+   344→                className={`h-full rounded-full transition-all ${getBurnoutBg(kpi.burnoutIndex)}`}
+   345→                style={{ width: `${Math.min(kpi.burnoutIndex, 100)}%` }}
+   346→              />
+   347→            </div>
+   348→            <p className="text-xs text-muted-foreground">
+   349→              Burnout Index dihitung dari rasio lembur, jumlah Double Job, dan tekanan deadline.
+   350→              Nilai 0–30 = Rendah, 30–50 = Sedang, &gt;50 = Tinggi (perlu intervensi).
+   351→            </p>
+   352→          </div>
+   353→
+   354→          {/* Quality of Delivery Explanation */}
+   355→          <Alert className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-900/10">
+   356→            <Info className="size-4 text-emerald-600" />
+   357→            <AlertDescription className="text-xs space-y-1.5">
+   358→              <p className="font-semibold text-emerald-800 dark:text-emerald-200">Quality of Delivery</p>
+   359→              <p>Dihitung berdasarkan:</p>
+   360→              <ul className="list-disc pl-4 space-y-0.5">
+   361→                <li><strong>Test Case Pass/Fail Rate</strong> dari automated testing (Selenium/Katalon)</li>
+   362→                <li><strong>Completion Speed</strong> (Cycle Time vs SLA)</li>
+   363→                <li>Source code <strong>TIDAK</strong> disimpan di HRIS — hanya hasil test yang direkam</li>
+   364→              </ul>
+   365→            </AlertDescription>
+   366→          </Alert>
+   367→        </div>
+   368→      </DialogContent>
+   369→    </Dialog>
+   370→  );
+   371→}
+   372→
+   373→// --- My KPI View (Karyawan) ---
+   374→function MyKPIView() {
+   375→  const { currentUser } = useAppStore();
+   376→  const myKpi = mockKPI.find(k => k.userId === currentUser?.id);
+   377→
+   378→  if (!myKpi || !currentUser) {
+   379→    return (
+   380→      <div className="flex flex-col items-center justify-center min-h-[40vh] p-6">
+   381→        <Card className="w-full max-w-md border-amber-200 dark:border-amber-800">
+   382→          <CardContent className="p-6 text-center">
+   383→            <AlertTriangle className="size-10 text-amber-500 mx-auto mb-3" />
+   384→            <p className="text-sm text-muted-foreground">
+   385→              Data KPI Anda belum tersedia untuk periode ini.
+   386→            </p>
+   387→          </CardContent>
+   388→        </Card>
+   389→      </div>
+   390→    );
+   391→  }
+   392→
+   393→  const radarData = [
+   394→    { dimension: 'Quality', mine: myKpi.qualityScore, team: teamAverage.quality },
+   395→    { dimension: 'Delivery', mine: myKpi.deliveryScore, team: teamAverage.delivery },
+   396→    { dimension: 'Kolaborasi', mine: myKpi.collaborationScore, team: teamAverage.collaboration },
+   397→    { dimension: 'Absensi', mine: myKpi.attendanceScore, team: teamAverage.attendance },
+   398→  ];
+   399→
+   400→  return (
+   401→    <div className="space-y-6">
+   402→      {/* Header */}
+   403→      <div className="flex items-center justify-between">
+   404→        <div>
+   405→          <h2 className="text-xl font-semibold flex items-center gap-2">
+   406→            <Award className="size-5 text-emerald-600" />
+   407→            KPI Saya — {myKpi.period}
+   408→          </h2>
+   409→          <p className="text-sm text-muted-foreground">{currentUser.position} · {currentUser.department}</p>
+   410→        </div>
+   411→        <div className="text-right">
+   412→          <span className={`text-4xl font-bold ${getScoreColor(myKpi.totalScore)}`}>{myKpi.totalScore}</span>
+   413→          <p className="text-xs text-muted-foreground">Total Score</p>
+   414→        </div>
+   415→      </div>
+   416→
+   417→      {/* Radar Chart with team comparison */}
+   418→      <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   419→        <CardHeader className="pb-2">
+   420→          <CardTitle className="text-sm">Radar Komparasi vs Rata-rata Tim</CardTitle>
+   421→        </CardHeader>
+   422→        <CardContent>
+   423→          <ResponsiveContainer width="100%" height={300}>
+   424→            <RadarChart cx="50%" cy="50%" outerRadius="70%" data={radarData}>
+   425→              <PolarGrid stroke="#d4d4d8" />
+   426→              <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 12 }} />
+   427→              <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 10 }} />
+   428→              <Radar
+   429→                name="Saya"
+   430→                dataKey="mine"
+   431→                stroke="#10b981"
+   432→                fill="#10b981"
+   433→                fillOpacity={0.3}
+   434→              />
+   435→              <Radar
+   436→                name="Rata-rata Tim"
+   437→                dataKey="team"
+   438→                stroke="#94a3b8"
+   439→                fill="#94a3b8"
+   440→                fillOpacity={0.15}
+   441→                strokeDasharray="5 5"
+   442→              />
+   443→              <Tooltip />
+   444→            </RadarChart>
+   445→          </ResponsiveContainer>
+   446→          <div className="flex items-center justify-center gap-6 text-xs mt-2">
+   447→            <span className="flex items-center gap-1.5">
+   448→              <span className="size-3 rounded-full bg-emerald-500" /> Saya
+   449→            </span>
+   450→            <span className="flex items-center gap-1.5">
+   451→              <span className="size-3 rounded-full bg-slate-400" /> Rata-rata Tim
+   452→            </span>
+   453→          </div>
+   454→        </CardContent>
+   455→      </Card>
+   456→
+   457→      {/* Score details */}
+   458→      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   459→        {[
+   460→          { label: 'Quality', score: myKpi.qualityScore, teamScore: teamAverage.quality },
+   461→          { label: 'Delivery', score: myKpi.deliveryScore, teamScore: teamAverage.delivery },
+   462→          { label: 'Kolaborasi', score: myKpi.collaborationScore, teamScore: teamAverage.collaboration },
+   463→          { label: 'Absensi', score: myKpi.attendanceScore, teamScore: teamAverage.attendance },
+   464→        ].map(item => {
+   465→          const diff = item.score - item.teamScore;
+   466→          return (
+   467→            <Card key={item.label} className="border-emerald-200/60 dark:border-emerald-800/40">
+   468→              <CardContent className="p-4 text-center space-y-1">
+   469→                <p className="text-xs text-muted-foreground">{item.label}</p>
+   470→                <p className={`text-2xl font-bold ${getScoreColor(item.score)}`}>{item.score}</p>
+   471→                <div className="flex items-center justify-center gap-1 text-xs">
+   472→                  {diff > 0 ? (
+   473→                    <TrendingUp className="size-3 text-emerald-500" />
+   474→                  ) : diff < 0 ? (
+   475→                    <TrendingDown className="size-3 text-red-500" />
+   476→                  ) : null}
+   477→                  <span className={diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-red-600' : 'text-muted-foreground'}>
+   478→                    {diff > 0 ? '+' : ''}{diff} vs tim
+   479→                  </span>
+   480→                </div>
+   481→              </CardContent>
+   482→            </Card>
+   483→          );
+   484→        })}
+   485→      </div>
+   486→
+   487→      {/* Additional metrics row */}
+   488→      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   489→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   490→          <CardContent className="p-4 text-center space-y-1">
+   491→            <p className="text-xs text-muted-foreground">Completion Rate</p>
+   492→            <p className="text-xl font-semibold">{myKpi.completionRate}%</p>
+   493→          </CardContent>
+   494→        </Card>
+   495→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   496→          <CardContent className="p-4 text-center space-y-1">
+   497→            <p className="text-xs text-muted-foreground flex items-center justify-center gap-1"><Flame className="size-3" />Burnout Index</p>
+   498→            <p className={`text-xl font-semibold ${getBurnoutColor(myKpi.burnoutIndex)}`}>{myKpi.burnoutIndex}</p>
+   499→          </CardContent>
+   500→        </Card>
+   501→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   502→          <CardContent className="p-4 text-center space-y-1">
+   503→            <p className="text-xs text-muted-foreground">Carryover</p>
+   504→            <p className="text-xl font-semibold">{myKpi.carryoverCount}</p>
+   505→          </CardContent>
+   506→        </Card>
+   507→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   508→          <CardContent className="p-4 text-center space-y-1">
+   509→            <p className="text-xs text-muted-foreground">Bug Count</p>
+   510→            <p className="text-xl font-semibold">{myKpi.bugCount}</p>
+   511→          </CardContent>
+   512→        </Card>
+   513→      </div>
+   514→
+   515→      {/* History Trend */}
+   516→      <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   517→        <CardHeader className="pb-2">
+   518→          <CardTitle className="text-sm flex items-center gap-2">
+   519→            <TrendingUp className="size-4 text-emerald-600" />
+   520→            Tren KPI Historis
+   521→          </CardTitle>
+   522→        </CardHeader>
+   523→        <CardContent>
+   524→          <ResponsiveContainer width="100%" height={200}>
+   525→            <BarChart data={mockTrendData}>
+   526→              <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+   527→              <YAxis domain={[70, 100]} tick={{ fontSize: 11 }} />
+   528→              <Tooltip />
+   529→              <Bar dataKey="score" radius={[4, 4, 0, 0]}>
+   530→                {mockTrendData.map((entry, index) => (
+   531→                  <Cell
+   532→                    key={`cell-${index}`}
+   533→                    fill={entry.score >= 90 ? '#10b981' : entry.score >= 80 ? '#f59e0b' : '#ef4444'}
+   534→                  />
+   535→                ))}
+   536→              </Bar>
+   537→            </BarChart>
+   538→          </ResponsiveContainer>
+   539→        </CardContent>
+   540→      </Card>
+   541→
+   542→      {/* Double Job Bonus */}
+   543→      {myKpi.doubleJobBonus > 0 && (
+   544→        <Alert className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-900/10">
+   545→          <Award className="size-4 text-emerald-600" />
+   546→          <AlertDescription className="text-sm">
+   547→            <span className="font-semibold text-emerald-800 dark:text-emerald-200">Double Job Bonus: +{myKpi.doubleJobBonus} poin</span>
+   548→            <span className="text-muted-foreground"> — Bonus KPI dari penugasan ganda ke proyek lain.</span>
+   549→          </AlertDescription>
+   550→        </Alert>
+   551→      )}
+   552→
+   553→      {/* Quality of Delivery Explanation */}
+   554→      <Alert className="border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-900/10">
+   555→        <Shield className="size-4 text-teal-600" />
+   556→        <AlertDescription className="text-xs space-y-1.5">
+   557→          <p className="font-semibold text-teal-800 dark:text-teal-200">Tentang Quality of Delivery</p>
+   558→          <p>Skor Quality diukur berdasarkan:</p>
+   559→          <ul className="list-disc pl-4 space-y-0.5">
+   560→            <li><strong>Test Case Pass/Fail Rate</strong> — dari automated testing (Selenium/Katalon)</li>
+   561→            <li><strong>Completion Speed</strong> — Cycle Time vs SLA target</li>
+   562→            <li>Source code <strong>TIDAK</strong> disimpan di HRIS — hanya hasil test yang direkam</li>
+   563→          </ul>
+   564→        </AlertDescription>
+   565→      </Alert>
+   566→    </div>
+   567→  );
+   568→}
+   569→
+   570→// --- Burnout Alert Panel (HRD) ---
+   571→function BurnoutAlertPanel() {
+   572→  const highRisk = mockBurnoutAlerts.filter(a => a.riskLevel === 'high' || a.riskLevel === 'medium');
+   573→  const lowRisk = mockBurnoutAlerts.filter(a => a.riskLevel === 'low');
+   574→
+   575→  return (
+   576→    <Card className="border-red-200/60 dark:border-red-800/40">
+   577→      <CardHeader className="pb-3">
+   578→        <CardTitle className="text-sm flex items-center gap-2">
+   579→          <AlertTriangle className="size-4 text-red-500" />
+   580→          Burnout Alert Panel
+   581→        </CardTitle>
+   582→        <CardDescription>Karyawan dengan risiko burnout tinggi/sedang</CardDescription>
+   583→      </CardHeader>
+   584→      <CardContent className="space-y-3">
+   585→        {highRisk.length === 0 && (
+   586→          <p className="text-sm text-muted-foreground text-center py-4">Tidak ada karyawan dengan risiko burnout tinggi.</p>
+   587→        )}
+   588→        {highRisk.map(alert => (
+   589→          <div
+   590→            key={alert.userId}
+   591→            className={`rounded-lg p-3 border ${alert.riskLevel === 'high' ? 'border-red-200 bg-red-50/50 dark:border-red-800/40 dark:bg-red-900/10' : 'border-amber-200 bg-amber-50/50 dark:border-amber-800/40 dark:bg-amber-900/10'}`}
+   592→          >
+   593→            <div className="flex items-center justify-between mb-2">
+   594→              <div className="flex items-center gap-2">
+   595→                <span className={`size-2.5 rounded-full ${getRiskLevelDot(alert.riskLevel)}`} />
+   596→                <span className="text-sm font-medium">{alert.userName}</span>
+   597→              </div>
+   598→              <Badge className={`text-[10px] ${getRiskLevelColor(alert.riskLevel)}`}>
+   599→                {alert.riskLevel === 'high' ? 'Risiko Tinggi' : 'Risiko Sedang'}
+   600→              </Badge>
+   601→            </div>
+   602→            <div className="grid grid-cols-2 gap-2 text-xs mb-2">
+   603→              <div>
+   604→                <span className="text-muted-foreground">Overtime Ratio: </span>
+   605→                <span className="font-medium">{alert.overtimeRatio}x</span>
+   606→              </div>
+   607→              <div>
+   608→                <span className="text-muted-foreground">Double Job: </span>
+   609→                <span className="font-medium">{alert.doubleJobCount}</span>
+   610→              </div>
+   611→            </div>
+   612→            <div className="flex items-start gap-1.5 text-xs">
+   613→              <Shield className="size-3.5 mt-0.5 text-teal-600" />
+   614→              <span className="text-teal-700 dark:text-teal-400 font-medium">
+   615→                Rekomendasi: {alert.recommendedAction}
+   616→              </span>
+   617→            </div>
+   618→          </div>
+   619→        ))}
+   620→
+   621→        {/* Low risk employees */}
+   622→        {lowRisk.length > 0 && (
+   623→          <div className="pt-2 border-t">
+   624→            <p className="text-xs text-muted-foreground mb-2">Kondisi Normal:</p>
+   625→            <div className="flex flex-wrap gap-2">
+   626→              {lowRisk.map(alert => (
+   627→                <Badge key={alert.userId} variant="outline" className="text-xs border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-400">
+   628→                  <span className={`size-1.5 rounded-full ${getRiskLevelDot(alert.riskLevel)} mr-1.5`} />
+   629→                  {alert.userName}
+   630→                </Badge>
+   631→              ))}
+   632→            </div>
+   633→          </div>
+   634→        )}
+   635→      </CardContent>
+   636→    </Card>
+   637→  );
+   638→}
+   639→
+   640→// --- KPI Distribution Chart (HRD) ---
+   641→function KPIDistributionChart() {
+   642→  // Group scores into ranges
+   643→  const ranges = [
+   644→    { range: '< 80', min: 0, max: 80, count: 0, fill: '#ef4444' },
+   645→    { range: '80–84', min: 80, max: 85, count: 0, fill: '#f59e0b' },
+   646→    { range: '85–89', min: 85, max: 90, count: 0, fill: '#eab308' },
+   647→    { range: '90–94', min: 90, max: 95, count: 0, fill: '#10b981' },
+   648→    { range: '≥ 95', min: 95, max: 101, count: 0, fill: '#059669' },
+   649→  ];
+   650→
+   651→  mockKPI.forEach(kpi => {
+   652→    for (const r of ranges) {
+   653→      if (kpi.totalScore >= r.min && kpi.totalScore < r.max) {
+   654→        r.count++;
+   655→        break;
+   656→      }
+   657→    }
+   658→  });
+   659→
+   660→  return (
+   661→    <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   662→      <CardHeader className="pb-2">
+   663→        <CardTitle className="text-sm flex items-center gap-2">
+   664→          <BarChart3 className="size-4 text-emerald-600" />
+   665→          Distribusi Skor KPI Tim
+   666→        </CardTitle>
+   667→        <CardDescription>Sebaran total skor KPI seluruh karyawan</CardDescription>
+   668→      </CardHeader>
+   669→      <CardContent>
+   670→        <ResponsiveContainer width="100%" height={220}>
+   671→          <BarChart data={ranges}>
+   672→            <XAxis dataKey="range" tick={{ fontSize: 11 }} />
+   673→            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+   674→            <Tooltip
+   675→              formatter={(value: number) => [`${value} karyawan`, 'Jumlah']}
+   676→            />
+   677→            <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+   678→              {ranges.map((entry, index) => (
+   679→                <Cell key={`cell-${index}`} fill={entry.fill} />
+   680→              ))}
+   681→            </Bar>
+   682→          </BarChart>
+   683→        </ResponsiveContainer>
+   684→      </CardContent>
+   685→    </Card>
+   686→  );
+   687→}
+   688→
+   689→// --- Quality of Delivery Explanation Panel ---
+   690→function QualityExplanationPanel() {
+   691→  return (
+   692→    <Card className="border-teal-200/60 dark:border-teal-800/40">
+   693→      <CardHeader className="pb-3">
+   694→        <CardTitle className="text-sm flex items-center gap-2">
+   695→          <Shield className="size-4 text-teal-600" />
+   696→          Quality of Delivery — Penjelasan Metodologi
+   697→        </CardTitle>
+   698→      </CardHeader>
+   699→      <CardContent className="space-y-3">
+   700→        <p className="text-sm text-muted-foreground">
+   701→          Skor <strong>Quality of Delivery</strong> dalam KPI HRIS dihitung dari data eksternal yang diintegrasikan, bukan dari penilaian subjektif:
+   702→        </p>
+   703→        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+   704→          <div className="rounded-lg border border-teal-200 dark:border-teal-800 p-3 space-y-1.5">
+   705→            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400 flex items-center gap-1.5">
+   706→              <CheckCircle2 className="size-3.5" /> Test Case Pass/Fail Rate
+   707→            </p>
+   708→            <p className="text-xs text-muted-foreground">
+   709→              Berasal dari hasil automated testing menggunakan Selenium/Katalon. Persentase test case yang <em>pass</em> terhadap total test case.
+   710→            </p>
+   711→          </div>
+   712→          <div className="rounded-lg border border-teal-200 dark:border-teal-800 p-3 space-y-1.5">
+   713→            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400 flex items-center gap-1.5">
+   714→              <TrendingUp className="size-3.5" /> Completion Speed
+   715→            </p>
+   716→            <p className="text-xs text-muted-foreground">
+   717→              Diukur dari Cycle Time aktual vs SLA. Semakin cepat penyelesaian dibanding target, semakin tinggi skornya.
+   718→            </p>
+   719→          </div>
+   720→        </div>
+   721→        <Alert className="border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-900/10">
+   722→          <Info className="size-4 text-amber-600" />
+   723→          <AlertDescription className="text-xs">
+   724→            <strong>Penting:</strong> Source code <strong>TIDAK</strong> disimpan dalam HRIS. Hanya hasil test (pass rate, cycle time) yang direkam dan digunakan untuk perhitungan KPI.
+   725→          </AlertDescription>
+   726→        </Alert>
+   727→      </CardContent>
+   728→    </Card>
+   729→  );
+   730→}
+   731→
+   732→// --- HRD Overview Dashboard ---
+   733→function HRDOverviewDashboard() {
+   734→  const [selectedKpi, setSelectedKpi] = useState<KPIRecord | null>(null);
+   735→  const [dialogOpen, setDialogOpen] = useState(false);
+   736→
+   737→  const handleCardClick = (kpi: KPIRecord) => {
+   738→    setSelectedKpi(kpi);
+   739→    setDialogOpen(true);
+   740→  };
+   741→
+   742→  // Summary stats
+   743→  const avgScore = Math.round(mockKPI.reduce((s, k) => s + k.totalScore, 0) / mockKPI.length);
+   744→  const highBurnout = mockKPI.filter(k => k.burnoutIndex > 50).length;
+   745→  const excellentCount = mockKPI.filter(k => k.totalScore >= 90).length;
+   746→
+   747→  return (
+   748→    <div className="space-y-6">
+   749→      {/* Summary Row */}
+   750→      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   751→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   752→          <CardContent className="p-4 text-center">
+   753→            <p className="text-xs text-muted-foreground">Rata-rata KPI</p>
+   754→            <p className={`text-2xl font-bold ${getScoreColor(avgScore)}`}>{avgScore}</p>
+   755→          </CardContent>
+   756→        </Card>
+   757→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   758→          <CardContent className="p-4 text-center">
+   759→            <p className="text-xs text-muted-foreground">Karyawan Excellent</p>
+   760→            <p className="text-2xl font-bold text-emerald-600">{excellentCount}</p>
+   761→          </CardContent>
+   762→        </Card>
+   763→        <Card className="border-red-200/60 dark:border-red-800/40">
+   764→          <CardContent className="p-4 text-center">
+   765→            <p className="text-xs text-muted-foreground">High Burnout</p>
+   766→            <p className="text-2xl font-bold text-red-600">{highBurnout}</p>
+   767→          </CardContent>
+   768→        </Card>
+   769→        <Card className="border-emerald-200/60 dark:border-emerald-800/40">
+   770→          <CardContent className="p-4 text-center">
+   771→            <p className="text-xs text-muted-foreground">Total Karyawan</p>
+   772→            <p className="text-2xl font-bold">{mockKPI.length}</p>
+   773→          </CardContent>
+   774→        </Card>
+   775→      </div>
+   776→
+   777→      {/* KPI Cards Grid */}
+   778→      <div>
+   779→        <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+   780→          <BarChart3 className="size-4 text-emerald-600" />
+   781→          KPI Per Karyawan — 2025-Q1
+   782→        </h3>
+   783→        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   784→          {mockKPI.map(kpi => (
+   785→            <KPICard key={kpi.id} kpi={kpi} onClick={() => handleCardClick(kpi)} />
+   786→          ))}
+   787→        </div>
+   788→      </div>
+   789→
+   790→      {/* Distribution Chart & Burnout Panel */}
+   791→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+   792→        <KPIDistributionChart />
+   793→        <BurnoutAlertPanel />
+   794→      </div>
+   795→
+   796→      {/* Quality Explanation */}
+   797→      <QualityExplanationPanel />
+   798→
+   799→      {/* Detail Dialog */}
+   800→      {selectedKpi && (
+   801→        <KPIDetailDialog
+   802→          kpi={selectedKpi}
+   803→          open={dialogOpen}
+   804→          onOpenChange={setDialogOpen}
+   805→        />
+   806→      )}
+   807→    </div>
+   808→  );
+   809→}
+   810→
+   811→// ============================================================
+   812→// Main KPIModule
+   813→// ============================================================
+   814→
+   815→export function KPIModule() {
+   816→  const { currentUser } = useAppStore();
+   817→  const isHRD = currentUser?.role === 'hrd' || currentUser?.role === 'super_admin';
+   818→
+   819→  return (
+   820→    <div className="p-4 md:p-6 space-y-4">
+   821→      {/* Module Header */}
+   822→      <div className="flex items-center gap-3 mb-2">
+   823→        <div className="flex items-center justify-center size-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40">
+   824→          <BarChart3 className="size-5 text-emerald-600 dark:text-emerald-400" />
+   825→        </div>
+   826→        <div>
+   827→          <h1 className="text-lg font-semibold text-emerald-900 dark:text-emerald-100">
+   828→            Penilaian KPI Operasional
+   829→          </h1>
+   830→          <p className="text-sm text-muted-foreground">
+   831→            {isHRD ? 'Dashboard evaluasi KPI seluruh karyawan' : 'KPI dan evaluasi performa Anda'}
+   832→          </p>
+   833→        </div>
+   834→      </div>
+   835→
+   836→      {isHRD ? (
+   837→        <Tabs defaultValue="overview" className="w-full">
+   838→          <TabsList className="mb-4">
+   839→            <TabsTrigger value="overview">Overview</TabsTrigger>
+   840→            <TabsTrigger value="burnout">Burnout Alert</TabsTrigger>
+   841→            <TabsTrigger value="distribution">Distribusi</TabsTrigger>
+   842→            <TabsTrigger value="methodology">Metodologi</TabsTrigger>
+   843→          </TabsList>
+   844→
+   845→          <TabsContent value="overview">
+   846→            <HRDOverviewDashboard />
+   847→          </TabsContent>
+   848→
+   849→          <TabsContent value="burnout">
+   850→            <div className="space-y-4">
+   851→              <h3 className="text-sm font-semibold flex items-center gap-2">
+   852→                <AlertTriangle className="size-4 text-red-500" />
+   853→                Burnout Alert Panel
+   854→              </h3>
+   855→              <BurnoutAlertPanel />
+   856→            </div>
+   857→          </TabsContent>
+   858→
+   859→          <TabsContent value="distribution">
+   860→            <div className="space-y-4">
+   861→              <h3 className="text-sm font-semibold flex items-center gap-2">
+   862→                <BarChart3 className="size-4 text-emerald-600" />
+   863→                Distribusi Skor KPI
+   864→              </h3>
+   865→              <KPIDistributionChart />
+   866→            </div>
+   867→          </TabsContent>
+   868→
+   869→          <TabsContent value="methodology">
+   870→            <QualityExplanationPanel />
+   871→          </TabsContent>
+   872→        </Tabs>
+   873→      ) : (
+   874→        <MyKPIView />
+   875→      )}
+   876→    </div>
+   877→  );
+   878→}
+   879→

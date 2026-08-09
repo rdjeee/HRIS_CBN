@@ -27,6 +27,13 @@ import {
   Tag,
   Layers,
   CircleDot,
+  Lock,
+  Unlock,
+  Info,
+  Code2,
+  Palette,
+  TestTube,
+  MonitorSmartphone,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -40,11 +47,13 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Progress } from '@/components/ui/progress';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useAppStore } from '@/lib/store';
 import { mockProjects, mockSprints, mockTickets, mockUsers } from '@/lib/mock-data';
 import type {
   Project, Sprint, Ticket, TicketStatus, TicketPriority,
   TicketType, SDLCMethodology, ProjectStatus, User as UserType,
+  TicketLabel, KaryawanSubRole,
 } from '@/lib/types';
 
 // ============================================================
@@ -103,6 +112,43 @@ const METHODOLOGY_CONFIG: Record<SDLCMethodology, { label: string; className: st
   kanban: { label: 'Kanban', className: 'bg-teal-100 text-teal-700 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300 dark:border-teal-700' },
 };
 
+const LABEL_CONFIG: Record<TicketLabel, { label: string; className: string }> = {
+  frontend: { label: 'Frontend', className: 'bg-sky-100 text-sky-700 border-sky-300 dark:bg-sky-900/40 dark:text-sky-300 dark:border-sky-700' },
+  backend: { label: 'Backend', className: 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700' },
+  ui_ux: { label: 'UI/UX', className: 'bg-pink-100 text-pink-700 border-pink-300 dark:bg-pink-900/40 dark:text-pink-300 dark:border-pink-700' },
+  technical_debt: { label: 'Tech Debt', className: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-600' },
+  qa: { label: 'QA', className: 'bg-yellow-100 text-yellow-700 border-yellow-300 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700' },
+};
+
+const ALL_LABELS: TicketLabel[] = ['frontend', 'backend', 'ui_ux', 'technical_debt', 'qa'];
+
+const SUBROLE_CONFIG: Record<KaryawanSubRole, { label: string; shortLabel: string; className: string; icon: React.ComponentType<{ className?: string }> }> = {
+  backend_developer: { label: 'Backend Dev', shortLabel: 'BE', className: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300', icon: Code2 },
+  frontend_developer: { label: 'Frontend Dev', shortLabel: 'FE', className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300', icon: MonitorSmartphone },
+  qa: { label: 'QA', shortLabel: 'QA', className: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300', icon: TestTube },
+  technical_leader: { label: 'Tech Lead', shortLabel: 'TL', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300', icon: Shield },
+  ui_ux_designer: { label: 'UI/UX', shortLabel: 'UX', className: 'bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300', icon: Palette },
+  devops: { label: 'DevOps', shortLabel: 'DO', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800/40 dark:text-slate-400', icon: Layers },
+};
+
+function SubRoleBadge({ subRole, size = 'xs' }: { subRole?: KaryawanSubRole; size?: 'xs' | 'sm' }) {
+  if (!subRole) return null;
+  const config = SUBROLE_CONFIG[subRole];
+  const SubIcon = config.icon;
+  if (size === 'sm') {
+    return (
+      <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${config.className}`}>
+        <SubIcon className="w-2.5 h-2.5 mr-0.5" />{config.shortLabel}
+      </Badge>
+    );
+  }
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-[9px] px-1 py-0 rounded ${config.className}`}>
+      <SubIcon className="w-2 h-2" />{config.shortLabel}
+    </span>
+  );
+}
+
 function daysUntil(dateStr: string): number {
   const target = new Date(dateStr);
   const now = new Date();
@@ -142,6 +188,12 @@ function TicketCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }
       ? 'border-red-300 dark:border-red-700'
       : 'border-border';
 
+  const assigneeUser = mockUsers.find(u => u.id === ticket.assigneeId);
+  const reporterUser = mockUsers.find(u => u.id === ticket.reporterId);
+  const isUnassigned = !ticket.assigneeId || ticket.assigneeId === '';
+  const isTodoUnassigned = ticket.status === 'todo' && isUnassigned;
+  const isSlaBreached = ticket.slaHours != null && ticket.cycleTimeHours != null && ticket.cycleTimeHours! > ticket.slaHours!;
+
   return (
     <motion.div
       layout
@@ -175,20 +227,51 @@ function TicketCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }
         <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${typeConfig.className}`}>
           <TypeIcon className="w-2.5 h-2.5 mr-0.5" />{typeConfig.label}
         </Badge>
+        {/* SLA Breached badge */}
+        {isSlaBreached && (
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-red-50 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700">
+            <AlertTriangle className="w-2.5 h-2.5 mr-0.5" />SLA Terlampaui
+          </Badge>
+        )}
       </div>
+
+      {/* Label badges */}
+      {ticket.labels && ticket.labels.length > 0 && (
+        <div className="flex items-center gap-1 flex-wrap">
+          {ticket.labels.map(label => {
+            const labelCfg = LABEL_CONFIG[label];
+            return (
+              <Badge key={label} variant="outline" className={`text-[9px] px-1 py-0 border ${labelCfg.className}`}>
+                {labelCfg.label}
+              </Badge>
+            );
+          })}
+        </div>
+      )}
 
       {/* Title */}
       <p className="text-sm font-medium leading-tight text-foreground">{ticket.title}</p>
 
-      {/* Assignee + cycle time */}
+      {/* Assignee + cycle time + reporter */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Avatar className="w-5 h-5 shrink-0">
-            <AvatarFallback className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-              {mockUsers.find(u => u.id === ticket.assigneeId)?.avatar || '?'}
-            </AvatarFallback>
-          </Avatar>
-          <span className="text-xs text-muted-foreground truncate">{ticket.assigneeName}</span>
+          {isTodoUnassigned ? (
+            <>
+              <Badge variant="outline" className="text-[9px] px-1.5 py-0 border bg-teal-50 text-teal-700 border-teal-300 dark:bg-teal-900/40 dark:text-teal-300 dark:border-teal-700">
+                Tersedia
+              </Badge>
+            </>
+          ) : (
+            <>
+              <Avatar className="w-5 h-5 shrink-0">
+                <AvatarFallback className="text-[9px] bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                  {assigneeUser?.avatar || '?'}
+                </AvatarFallback>
+              </Avatar>
+              <span className="text-xs text-muted-foreground truncate">{ticket.assigneeName}</span>
+              <SubRoleBadge subRole={assigneeUser?.subRole} size="xs" />
+            </>
+          )}
         </div>
         {ticket.cycleTimeStart && ticket.cycleTimeHours != null && (
           <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 shrink-0">
@@ -197,6 +280,15 @@ function TicketCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }
           </span>
         )}
       </div>
+
+      {/* Reporter line */}
+      {ticket.reporterName && (
+        <div className="flex items-center gap-1">
+          <span className="text-[10px] text-muted-foreground">by:</span>
+          <span className="text-[10px] text-muted-foreground truncate">{ticket.reporterName}</span>
+          <SubRoleBadge subRole={reporterUser?.subRole} size="xs" />
+        </div>
+      )}
 
       {/* Blocked indicator */}
       {ticket.status === 'blocked' && (
@@ -244,6 +336,14 @@ function BoardColumn({
           </div>
         )}
       </div>
+
+      {/* Pull System Hint for To Do column */}
+      {status === 'todo' && (
+        <div className="mx-2 mt-2 px-2 py-1.5 rounded-md bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200/40 dark:border-teal-800/30 flex items-center gap-1.5">
+          <Info className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+          <span className="text-[9px] text-teal-700 dark:text-teal-300 leading-tight">Pull System: Tarik tiket untuk mulai mengerjakan</span>
+        </div>
+      )}
 
       {/* Tickets */}
       <ScrollArea className="flex-1 p-2">
@@ -359,7 +459,7 @@ function TicketDetailDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Status & Priority & Type */}
+          {/* Status & Priority & Type & Labels */}
           <div className="flex flex-wrap gap-2">
             <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${priorityConfig.className}`}>
               {priorityConfig.label}
@@ -380,11 +480,26 @@ function TicketDetailDialog({
                 [CR]
               </Badge>
             )}
+            {/* Labels */}
+            {ticket.labels && ticket.labels.map(label => {
+              const labelCfg = LABEL_CONFIG[label];
+              return (
+                <Badge key={label} variant="outline" className={`text-[10px] px-1.5 py-0.5 border ${labelCfg.className}`}>
+                  {labelCfg.label}
+                </Badge>
+              );
+            })}
+            {/* SLA Breached */}
+            {ticket.slaHours != null && ticket.cycleTimeHours != null && ticket.cycleTimeHours! > ticket.slaHours! && (
+              <Badge variant="outline" className="text-xs px-2 py-0.5 border bg-red-50 text-red-700 border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700">
+                <AlertTriangle className="w-3 h-3 mr-1" />SLA Terlampaui
+              </Badge>
+            )}
           </div>
 
           <Separator />
 
-          {/* Assignee */}
+          {/* Assignee & Reporter */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1">
               <Label className="text-xs text-muted-foreground">Assignee</Label>
@@ -394,10 +509,11 @@ function TicketDetailDialog({
                     {mockUsers.find(u => u.id === ticket.assigneeId)?.avatar || '?'}
                   </AvatarFallback>
                 </Avatar>
-                <span className="text-sm">{ticket.assigneeName}</span>
+                <span className="text-sm">{ticket.assigneeName || 'Unassigned'}</span>
+                <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.assigneeId)?.subRole} size="sm" />
               </div>
             </div>
-            {ticket.coAssigneeName && (
+            {ticket.coAssigneeName ? (
               <div className="space-y-1">
                 <Label className="text-xs text-muted-foreground">Co-Assignee</Label>
                 <div className="flex items-center gap-2">
@@ -407,10 +523,40 @@ function TicketDetailDialog({
                     </AvatarFallback>
                   </Avatar>
                   <span className="text-sm">{ticket.coAssigneeName}</span>
+                  <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.coAssigneeId)?.subRole} size="sm" />
                 </div>
               </div>
-            )}
+            ) : ticket.reporterName ? (
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Dibuat oleh</Label>
+                <div className="flex items-center gap-2">
+                  <Avatar className="w-6 h-6">
+                    <AvatarFallback className="text-[10px] bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                      {mockUsers.find(u => u.id === ticket.reporterId)?.avatar || '?'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="text-sm">{ticket.reporterName}</span>
+                  <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.reporterId)?.subRole} size="sm" />
+                </div>
+              </div>
+            ) : null}
           </div>
+
+          {/* Reporter (when co-assignee is also present) */}
+          {ticket.coAssigneeName && ticket.reporterName && (
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground">Dibuat oleh</Label>
+              <div className="flex items-center gap-2">
+                <Avatar className="w-6 h-6">
+                  <AvatarFallback className="text-[10px] bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                    {mockUsers.find(u => u.id === ticket.reporterId)?.avatar || '?'}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="text-sm">{ticket.reporterName}</span>
+                <SubRoleBadge subRole={mockUsers.find(u => u.id === ticket.reporterId)?.subRole} size="sm" />
+              </div>
+            </div>
+          )}
 
           <Separator />
 
@@ -457,19 +603,33 @@ function TicketDetailDialog({
             </div>
           )}
 
-          {/* Cycle Time */}
-          {ticket.cycleTimeHours != null && (
+          {/* Cycle Time & SLA */}
+          {(ticket.cycleTimeHours != null || ticket.slaHours != null) && (
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Cycle Time</Label>
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-sm font-medium">{formatCycleTime(ticket.cycleTimeHours)}</span>
-                {ticket.cycleTimeStart && (
-                  <span className="text-xs text-muted-foreground">
-                    (started {formatDate(ticket.cycleTimeStart)})
-                  </span>
-                )}
-              </div>
+              {ticket.cycleTimeHours != null && (
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground shrink-0">Cycle Time</Label>
+                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-sm font-medium">{formatCycleTime(ticket.cycleTimeHours)}</span>
+                  {ticket.cycleTimeStart && (
+                    <span className="text-xs text-muted-foreground">
+                      (started {formatDate(ticket.cycleTimeStart)})
+                    </span>
+                  )}
+                </div>
+              )}
+              {ticket.slaHours != null && (
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-muted-foreground shrink-0">SLA</Label>
+                  <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span className="text-sm font-medium">{ticket.slaHours}h</span>
+                  {ticket.cycleTimeHours != null && (
+                    <span className={`text-xs ${ticket.cycleTimeHours > ticket.slaHours! ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>
+                      {ticket.cycleTimeHours > ticket.slaHours! ? 'Terlampaui!' : `${ticket.slaHours! - ticket.cycleTimeHours}h tersisa`}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -772,6 +932,151 @@ function ProjectCreationDialog({
   );
 }
 
+/** Ticket creation dialog with label selection */
+function TicketCreationDialog({
+  open,
+  onOpenChange,
+  project,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  project: Project;
+}) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState<TicketPriority>('medium');
+  const [type, setType] = useState<TicketType>('feature');
+  const [selectedLabels, setSelectedLabels] = useState<TicketLabel[]>([]);
+
+  const toggleLabel = (label: TicketLabel) => {
+    setSelectedLabels(prev =>
+      prev.includes(label) ? prev.filter(l => l !== label) : [...prev, label]
+    );
+  };
+
+  const handleCreate = () => {
+    onOpenChange(false);
+    setTitle('');
+    setDescription('');
+    setPriority('medium');
+    setType('feature');
+    setSelectedLabels([]);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Plus className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            Create Ticket
+          </DialogTitle>
+          <DialogDescription>Add a new ticket to {project.name}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Title */}
+          <div className="space-y-1.5">
+            <Label htmlFor="ticket-title" className="text-sm font-medium">Title</Label>
+            <Input
+              id="ticket-title"
+              placeholder="Enter ticket title"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+            />
+          </div>
+
+          {/* Description */}
+          <div className="space-y-1.5">
+            <Label htmlFor="ticket-desc" className="text-sm font-medium">Description</Label>
+            <Input
+              id="ticket-desc"
+              placeholder="Brief description"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+            />
+          </div>
+
+          {/* Priority */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-medium">Priority</Label>
+            <Select value={priority} onValueChange={v => setPriority(v as TicketPriority)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="critical">Critical</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Type */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-medium">Type</Label>
+            <Select value={type} onValueChange={v => setType(v as TicketType)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="feature">Feature</SelectItem>
+                <SelectItem value="bug">Bug</SelectItem>
+                <SelectItem value="technical_debt">Technical Debt</SelectItem>
+                <SelectItem value="change_request">Change Request</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Separator />
+
+          {/* Labels (checkboxes) */}
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">Labels</Label>
+            <div className="flex flex-wrap gap-2">
+              {ALL_LABELS.map(label => {
+                const labelCfg = LABEL_CONFIG[label];
+                const isSelected = selectedLabels.includes(label);
+                return (
+                  <label
+                    key={label}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-all text-sm ${
+                      isSelected
+                        ? 'border-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20'
+                        : 'border-border/60 hover:border-emerald-300 dark:hover:border-emerald-700'
+                    }`}
+                  >
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleLabel(label)}
+                      className="border-emerald-300 data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
+                    />
+                    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${labelCfg.className}`}>
+                      {labelCfg.label}
+                    </Badge>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button
+            onClick={handleCreate}
+            disabled={!title}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+          >
+            <Plus className="w-4 h-4 mr-1" />Create Ticket
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ============================================================
 // Board View (Scrum or Kanban)
 // ============================================================
@@ -785,6 +1090,7 @@ function BoardView({
 }) {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
+  const [createTicketOpen, setCreateTicketOpen] = useState(false);
   const currentUser = useAppStore(s => s.currentUser);
 
   // Get sprints for this project
@@ -850,6 +1156,13 @@ function BoardView({
         <Badge variant="outline" className={`text-xs px-2 py-0.5 border ${STATUS_CONFIG[project.status].className}`}>
           {STATUS_CONFIG[project.status].label}
         </Badge>
+        <Button
+          size="sm"
+          onClick={() => setCreateTicketOpen(true)}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+        >
+          <Plus className="w-3.5 h-3.5" />Ticket
+        </Button>
       </div>
 
       {/* Sprint info bar (Scrum only) */}
@@ -874,6 +1187,53 @@ function BoardView({
       {project.methodology === 'kanban' && project.wipLimit != null && (
         <WipLimitWarning currentCount={readyForQaCount} wipLimit={project.wipLimit} />
       )}
+
+      {/* KPI Weights Section */}
+      <div className="bg-white dark:bg-gray-900 rounded-lg border border-border/60 p-3 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-sm font-medium">KPI Weights</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {project.kpiWeightsLocked ? (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700">
+                <Lock className="w-2.5 h-2.5 mr-0.5" />Bobot Dikunci
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-900/40 dark:text-emerald-300 dark:border-emerald-700">
+                <Unlock className="w-2.5 h-2.5 mr-0.5" />Bobot Belum Dikunci
+              </Badge>
+            )}
+            {project.bonusCap > 0 && (
+              <span className="text-[10px] text-muted-foreground">Cap: {project.bonusCap} pts</span>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Quality</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{Math.round(project.kpiWeights.quality * 100)}%</span>
+            </div>
+            <Progress value={project.kpiWeights.quality * 100} className="h-2" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Speed</span>
+              <span className="font-semibold text-teal-600 dark:text-teal-400">{Math.round(project.kpiWeights.speed * 100)}%</span>
+            </div>
+            <Progress value={project.kpiWeights.speed * 100} className="h-2" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Discipline</span>
+              <span className="font-semibold text-amber-600 dark:text-amber-400">{Math.round(project.kpiWeights.discipline * 100)}%</span>
+            </div>
+            <Progress value={project.kpiWeights.discipline * 100} className="h-2" />
+          </div>
+        </div>
+      </div>
 
       {/* Board columns */}
       <ScrollArea className="w-full">
@@ -927,6 +1287,13 @@ function BoardView({
         open={ticketDialogOpen}
         onOpenChange={setTicketDialogOpen}
         currentUser={currentUser}
+      />
+
+      {/* Ticket Creation Dialog */}
+      <TicketCreationDialog
+        open={createTicketOpen}
+        onOpenChange={setCreateTicketOpen}
+        project={project}
       />
     </div>
   );
@@ -1141,6 +1508,18 @@ function ProjectGridCard({ project, onClick }: { project: Project; onClick: () =
             <Users className="w-3 h-3 text-muted-foreground" />
             <span className="text-[10px] text-muted-foreground">{project.memberIds.length} members</span>
           </div>
+
+          {/* KPI Weights summary */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[9px] text-muted-foreground">
+              Q:{Math.round(project.kpiWeights.quality * 100)}% S:{Math.round(project.kpiWeights.speed * 100)}% D:{Math.round(project.kpiWeights.discipline * 100)}%
+            </span>
+            {project.kpiWeightsLocked ? (
+              <span className="text-[9px]" title="Bobot Dikunci">🔒</span>
+            ) : (
+              <span className="text-[9px]" title="Bobot Belum Dikunci">🔓</span>
+            )}
+          </div>
         </CardContent>
       </Card>
     </motion.div>
@@ -1185,6 +1564,15 @@ function ProjectListCard({ project, onClick }: { project: Project; onClick: () =
             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${STATUS_CONFIG[project.status].className}`}>
               {STATUS_CONFIG[project.status].label}
             </Badge>
+            {/* KPI Weights summary */}
+            <span className="text-[9px] text-muted-foreground">
+              Q:{Math.round(project.kpiWeights.quality * 100)}% S:{Math.round(project.kpiWeights.speed * 100)}% D:{Math.round(project.kpiWeights.discipline * 100)}%
+            </span>
+            {project.kpiWeightsLocked ? (
+              <span className="text-[9px]" title="Bobot Dikunci">🔒</span>
+            ) : (
+              <span className="text-[9px]" title="Bobot Belum Dikunci">🔓</span>
+            )}
           </div>
 
           {/* Team lead */}

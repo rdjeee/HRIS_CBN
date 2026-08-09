@@ -83,12 +83,12 @@ export const useAppStore = create<AppState>()(
 // Helper to get navigation items based on role
 export function getNavItems(role: UserRole): { key: ModuleKey; label: string; icon: string }[] {
   const allItems = [
-    { key: 'dashboard' as ModuleKey, label: 'Dashboard', icon: 'LayoutDashboard', roles: ['hrd', 'karyawan', 'super_admin'] },
+    { key: 'dashboard' as ModuleKey, label: 'Dashboard', icon: 'LayoutDashboard', roles: ['direktur', 'hrd', 'karyawan', 'super_admin'] },
     { key: 'attendance' as ModuleKey, label: 'Absensi', icon: 'MapPin', roles: ['hrd', 'karyawan', 'super_admin'] },
-    { key: 'projects' as ModuleKey, label: 'Proyek & Tugas', icon: 'FolderKanban', roles: ['hrd', 'karyawan', 'super_admin'] },
-    { key: 'kpi' as ModuleKey, label: 'Penilaian KPI', icon: 'BarChart3', roles: ['hrd', 'karyawan', 'super_admin'] },
+    { key: 'projects' as ModuleKey, label: 'Proyek & Tugas', icon: 'FolderKanban', roles: ['direktur', 'hrd', 'karyawan', 'super_admin'] },
+    { key: 'kpi' as ModuleKey, label: 'Penilaian KPI', icon: 'BarChart3', roles: ['direktur', 'hrd', 'karyawan', 'super_admin'] },
     { key: 'double-job' as ModuleKey, label: 'Double Job', icon: 'GitMerge', roles: ['hrd', 'karyawan'] },
-    { key: 'team' as ModuleKey, label: 'Tim & Kolaborasi', icon: 'Users', roles: ['hrd', 'karyawan'] },
+    { key: 'team' as ModuleKey, label: 'Tim & Kolaborasi', icon: 'Users', roles: ['direktur', 'hrd', 'karyawan'] },
     { key: 'exceptions' as ModuleKey, label: 'Handover & Mitigasi', icon: 'ShieldAlert', roles: ['hrd', 'karyawan'] },
     { key: 'settings' as ModuleKey, label: 'Pengaturan', icon: 'Settings', roles: ['super_admin'] },
   ];

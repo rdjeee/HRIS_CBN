@@ -60,6 +60,9 @@ import {
   XCircle,
   CheckCircle2,
   Layers,
+  TestTube2,
+  GitPullRequest,
+  ArrowRight,
 } from 'lucide-react';
 
 // ============================================================
@@ -84,6 +87,7 @@ const triggerLabels: Record<HandoverTrigger, string> = {
   blocker: 'Blocker',
   long_absence: 'Absen Panjang',
   resignation: 'Resignasi',
+  qa_overload: 'QA Overload',
 };
 
 const triggerColors: Record<HandoverTrigger, string> = {
@@ -92,6 +96,7 @@ const triggerColors: Record<HandoverTrigger, string> = {
   blocker: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
   long_absence: 'bg-slate-100 text-slate-700 dark:bg-slate-800/40 dark:text-slate-300',
   resignation: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
+  qa_overload: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
 };
 
 function formatDate(dateStr: string) {
@@ -868,6 +873,11 @@ function NewHandoverForm() {
                       <UserX className="size-3 text-slate-500" /> Absen Panjang
                     </span>
                   </SelectItem>
+                  <SelectItem value="qa_overload">
+                    <span className="flex items-center gap-1.5">
+                      <TestTube2 className="size-3 text-amber-500" /> QA Overload
+                    </span>
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1006,6 +1016,165 @@ export function ExceptionsModule() {
           </Card>
         )}
       </div>
+
+      {/* QA Overload Handover Scenario */}
+      <Card className="border-amber-200 dark:border-amber-800/50">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center justify-center size-9 rounded-lg bg-amber-100 dark:bg-amber-900/40">
+              <TestTube2 className="size-5 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div>
+              <CardTitle className="text-lg text-amber-900 dark:text-amber-100">
+                Skenario QA Overload Handover
+              </CardTitle>
+              <CardDescription>QA Sakit/Overload → Double Job QA</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Scenario Flow */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50/60 to-amber-100/20 dark:from-amber-950/20 dark:to-amber-900/5 dark:border-amber-800/30">
+            <div className="flex items-center gap-2">
+              <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 text-xs">
+                <Heart className="size-3 mr-0.5" />
+                QA Sakit
+              </Badge>
+              <span className="text-sm text-muted-foreground">atau</span>
+              <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-xs">
+                <AlertTriangle className="size-3 mr-0.5" />
+                QA Overload
+              </Badge>
+            </div>
+            <ArrowRight className="size-5 text-amber-500 hidden sm:block" />
+            <div className="flex items-center gap-2">
+              <ArrowRight className="size-4 text-amber-500 sm:hidden" />
+              <Badge className="bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 text-xs">
+                <Zap className="size-3 mr-0.5" />
+                Double Job QA
+              </Badge>
+            </div>
+          </div>
+
+          {/* Explanation */}
+          <Alert className="border-amber-300 bg-amber-50/60 dark:border-amber-700 dark:bg-amber-950/30">
+            <TestTube2 className="size-4 text-amber-600 dark:text-amber-400" />
+            <AlertDescription className="text-sm">
+              <span className="font-semibold text-amber-800 dark:text-amber-200">
+                QA Overload Trigger:
+              </span>{' '}
+              HRD menarik QA dari proyek B yang sedang Idle untuk membantu sebagai Double Job QA di proyek A. Mekanisme ini memastikan Sprint tetap dapat ditutup tepat waktu meskipun tim QA kelelahan.
+            </AlertDescription>
+          </Alert>
+
+          {/* Existing QA Overload handovers */}
+          {(() => {
+            const qaOverloadHandovers = mockHandovers.filter(h => h.trigger === 'qa_overload');
+            if (qaOverloadHandovers.length === 0) return null;
+            return (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Riwayat Handover QA Overload:</p>
+                {qaOverloadHandovers.map(h => {
+                  const fromUser = mockUsers.find(u => u.id === h.fromUserId);
+                  const toUser = mockUsers.find(u => u.id === h.toUserId);
+                  return (
+                    <div key={h.id} className="flex items-center gap-2 p-2 rounded-lg border border-amber-200/50 dark:border-amber-800/30 bg-amber-50/20 dark:bg-amber-950/5 text-xs">
+                      <Avatar className="size-5">
+                        <AvatarFallback className="text-[8px] bg-amber-100 dark:bg-amber-900/40">{fromUser?.avatar}</AvatarFallback>
+                      </Avatar>
+                      <span>{h.fromUserName}</span>
+                      <ArrowRightLeft className="size-3 text-amber-500" />
+                      <Avatar className="size-5">
+                        <AvatarFallback className="text-[8px] bg-emerald-100 dark:bg-emerald-900/40">{toUser?.avatar}</AvatarFallback>
+                      </Avatar>
+                      <span>{h.toUserName}</span>
+                      <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-[10px]">QA Overload</Badge>
+                      <span className="text-muted-foreground">{formatDate(h.createdAt)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </CardContent>
+      </Card>
+
+      {/* Pull System Enforcement */}
+      <Card className="border-teal-200 dark:border-teal-800/50">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-center size-9 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+            <GitPullRequest className="size-5 text-teal-600 dark:text-teal-400" />
+          </div>
+          <div>
+            <CardTitle className="text-lg text-teal-900 dark:text-teal-100">
+              Pull System Enforcement
+            </CardTitle>
+            <CardDescription>Tiket tidak otomatis menjadi milik pembuat</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Key Principle */}
+          <Alert className="border-teal-300 bg-teal-50/60 dark:border-teal-700 dark:bg-teal-950/30">
+            <GitPullRequest className="size-4 text-teal-600 dark:text-teal-400" />
+            <AlertDescription className="text-sm">
+              <span className="font-semibold text-teal-800 dark:text-teal-200">
+                Prinsip Pull System:
+              </span>{' '}
+              Meskipun Developer A membuat tiket baru di To Do List, tiket tersebut tidak otomatis menjadi miliknya. Tiket masuk ke antrean To Do List umum dan baru resmi diampu saat ada Developer yang menariknya (Pull).
+            </AlertDescription>
+          </Alert>
+
+          {/* Flow Explanation */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-lg border border-teal-200 bg-teal-50/30 p-3 dark:border-teal-800/30 dark:bg-teal-950/10">
+              <div className="flex items-center gap-1.5 mb-2">
+                <Badge className="bg-teal-600 text-white text-[10px]">1</Badge>
+                <span className="text-xs font-semibold text-teal-800 dark:text-teal-200">Developer Buat Tiket</span>
+              </div>
+              <p className="text-xs text-teal-700 dark:text-teal-300">
+                Developer membuat sub-tugas teknis. Tiket masuk ke To Do List umum.
+              </p>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/30 p-3 dark:border-emerald-800/30 dark:bg-emerald-950/10">
+              <div className="flex items-center gap-1.5 mb-2">
+                <Badge className="bg-emerald-600 text-white text-[10px]">2</Badge>
+                <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">Developer Pull Tiket</span>
+              </div>
+              <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                Developer lain atau yang sama menarik tiket dari antrean. Tiket resmi diampu.
+              </p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50/30 p-3 dark:border-amber-800/30 dark:bg-amber-950/10">
+              <div className="flex items-center gap-1.5 mb-2">
+                <Badge className="bg-amber-600 text-white text-[10px]">3</Badge>
+                <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">WIP Limit Dijaga</span>
+              </div>
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Developer tidak bisa Pull jika WIP limit tercapai. Bantu Peer Testing atau Utang Teknis.
+              </p>
+            </div>
+          </div>
+
+          {/* Key Points */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/30 p-3 dark:border-slate-700 dark:bg-slate-900/20 space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Poin Penting:</p>
+            <ul className="text-xs text-muted-foreground space-y-1">
+              <li className="flex items-start gap-1.5">
+                <ChevronRight className="size-3 mt-0.5 shrink-0 text-teal-500" />
+                <span>Tidak ada <span className="font-semibold">auto-assign</span> — tiket baru selalu masuk antrean umum</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <ChevronRight className="size-3 mt-0.5 shrink-0 text-teal-500" />
+                <span>Pull mencegah <span className="font-semibold">cherry-picking</span> dan memastikan distribusi beban kerja adil</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <ChevronRight className="size-3 mt-0.5 shrink-0 text-teal-500" />
+                <span>WIP limit dijalankan secara ketat — tidak ada pengecualian</span>
+              </li>
+            </ul>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

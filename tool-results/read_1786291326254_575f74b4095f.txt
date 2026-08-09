@@ -1,0 +1,888 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useState, useMemo } from 'react';
+     4→     4→import { useAppStore } from '@/lib/store';
+     5→     5→import {
+     6→     6→  mockDoubleJobs,
+     7→     7→  mockIdleRecords,
+     8→     8→  mockProjects,
+     9→     9→  mockTickets,
+    10→    10→  mockUsers,
+    11→    11→  mockKPI,
+    12→    12→} from '@/lib/mock-data';
+    13→    13→import type { DoubleJob, DoubleJobStatus } from '@/lib/types';
+    14→    14→
+    15→    15→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+    16→    16→import { Badge } from '@/components/ui/badge';
+    17→    17→import { Button } from '@/components/ui/button';
+    18→    18→import {
+    19→    19→  Dialog,
+    20→    20→  DialogContent,
+    21→    21→  DialogDescription,
+    22→    22→  DialogFooter,
+    23→    23→  DialogHeader,
+    24→    24→  DialogTitle,
+    25→    25→  DialogTrigger,
+    26→    26→} from '@/components/ui/dialog';
+    27→    27→import {
+    28→    28→  Select,
+    29→    29→  SelectContent,
+    30→    30→  SelectItem,
+    31→    31→  SelectTrigger,
+    32→    32→  SelectValue,
+    33→    33→} from '@/components/ui/select';
+    34→    34→import { Label } from '@/components/ui/label';
+    35→    35→import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+    36→    36→import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+    37→    37→import { Separator } from '@/components/ui/separator';
+    38→    38→
+    39→    39→import {
+    40→    40→  GitMerge,
+    41→    41→  Users,
+    42→    42→  AlertTriangle,
+    43→    43→  CheckCircle,
+    44→    44→  XCircle,
+    45→    45→  Clock,
+    46→    46→  Award,
+    47→    47→  Shield,
+    48→    48→  ArrowRight,
+    49→    49→  Plus,
+    50→    50→  Zap,
+    51→    51→  FileText,
+    52→    52→  Loader2,
+    53→    53→  UserCheck,
+    54→    54→  Briefcase,
+    55→    55→  TrendingUp,
+    56→    56→} from 'lucide-react';
+    57→    57→
+    58→    58→// ============================================================
+    59→    59→// Helper: Status badge for Double Job
+    60→    60→// ============================================================
+    61→    61→function DoubleJobStatusBadge({ status }: { status: DoubleJobStatus }) {
+    62→    62→  const config: Record<DoubleJobStatus, { label: string; className: string }> = {
+    63→    63→    requested: { label: 'Diminta', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
+    64→    64→    approved: { label: 'Disetujui', className: 'bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-300 border-teal-200 dark:border-teal-800' },
+    65→    65→    active: { label: 'Aktif', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' },
+    66→    66→    completed: { label: 'Selesai', className: 'bg-slate-100 text-slate-800 dark:bg-slate-800/30 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
+    67→    67→    rejected: { label: 'Ditolak', className: 'bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300 border-rose-200 dark:border-rose-800' },
+    68→    68→  };
+    69→    69→  const c = config[status];
+    70→    70→  return <Badge variant="outline" className={c.className}>{c.label}</Badge>;
+    71→    71→}
+    72→    72→
+    73→    73→// ============================================================
+    74→    74→// Helper: Idle status badge
+    75→    75→// ============================================================
+    76→    76→function IdleStatusBadge({ status }: { status: 'idle' | 'busy' | 'double_job' }) {
+    77→    77→  const config = {
+    78→    78→    idle: { label: 'Idle', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' },
+    79→    79→    busy: { label: 'Busy', className: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
+    80→    80→    double_job: { label: 'Double Job', className: 'bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300 border-rose-200 dark:border-rose-800' },
+    81→    81→  };
+    82→    82→  const c = config[status];
+    83→    83→  return <Badge variant="outline" className={c.className}>{c.label}</Badge>;
+    84→    84→}
+    85→    85→
+    86→    86→// ============================================================
+    87→    87→// Helper: format date
+    88→    88→// ============================================================
+    89→    89→function formatDate(dateStr: string) {
+    90→    90→  return new Date(dateStr).toLocaleDateString('id-ID', {
+    91→    91→    day: 'numeric', month: 'short', year: 'numeric',
+    92→    92→  });
+    93→    93→}
+    94→    94→
+    95→    95→function formatDateTime(dateStr: string) {
+    96→    96→  return new Date(dateStr).toLocaleDateString('id-ID', {
+    97→    97→    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    98→    98→  });
+    99→    99→}
+   100→   100→
+   101→   101→// ============================================================
+   102→   102→// Main Component
+   103→   103→// ============================================================
+   104→   104→export function DoubleJobModule() {
+   105→   105→  const { currentUser } = useAppStore();
+   106→   106→  const role = currentUser?.role || 'karyawan';
+   107→   107→  const isHRD = role === 'hrd';
+   108→   108→  const isKaryawan = role === 'karyawan';
+   109→   109→
+   110→   110→  // Local state for double jobs (to allow approve/reject)
+   111→   111→  const [doubleJobs, setDoubleJobs] = useState<DoubleJob[]>(mockDoubleJobs);
+   112→   112→  const [requestDialogOpen, setRequestDialogOpen] = useState(false);
+   113→   113→  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+   114→   114→  const [selectedTargetProjectId, setSelectedTargetProjectId] = useState('');
+   115→   115→  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+   116→   116→  const [processingAction, setProcessingAction] = useState<string | null>(null);
+   117→   117→
+   118→   118→  // Derived data
+   119→   119→  const activeDoubleJobs = useMemo(() => doubleJobs.filter(dj => dj.status === 'active'), [doubleJobs]);
+   120→   120→  const pendingRequests = useMemo(() => doubleJobs.filter(dj => dj.status === 'requested'), [doubleJobs]);
+   121→   121→  const totalKPIBonus = useMemo(() => doubleJobs.filter(dj => dj.status === 'active').reduce((sum, dj) => sum + dj.kpiBonusPoints, 0), [doubleJobs]);
+   122→   122→
+   123→   123→  // Idle employees for request selection
+   124→   124→  const idleEmployees = useMemo(() => {
+   125→   125→    return mockIdleRecords
+   126→   126→      .filter(ir => ir.status === 'idle')
+   127→   127→      .map(ir => mockUsers.find(u => u.id === ir.userId))
+   128→   128→      .filter(Boolean);
+   129→   129→  }, []);
+   130→   130→
+   131→   131→  // Active projects for target selection
+   132→   132→  const activeProjects = useMemo(() => mockProjects.filter(p => p.status === 'active'), []);
+   133→   133→
+   134→   134→  // Technical debt tickets
+   135→   135→  const techDebtTickets = useMemo(() => mockTickets.filter(t => t.type === 'technical_debt'), []);
+   136→   136→
+   137→   137→  // My double job assignments (for karyawan view)
+   138→   138→  const myDoubleJobs = useMemo(() => {
+   139→   139→    if (!currentUser) return [];
+   140→   140→    return doubleJobs.filter(dj => dj.employeeId === currentUser.id);
+   141→   141→  }, [doubleJobs, currentUser]);
+   142→   142→
+   143→   143→  const myKPIBonus = useMemo(() => myDoubleJobs.filter(dj => dj.status === 'active').reduce((sum, dj) => sum + dj.kpiBonusPoints, 0), [myDoubleJobs]);
+   144→   144→
+   145→   145→  // Find user's idle record
+   146→   146→  const myIdleRecord = useMemo(() => {
+   147→   147→    if (!currentUser) return null;
+   148→   148→    return mockIdleRecords.find(ir => ir.userId === currentUser.id) || null;
+   149→   149→  }, [currentUser]);
+   150→   150→
+   151→   151→  // Handle approve
+   152→   152→  const handleApprove = (djId: string) => {
+   153→   153→    setProcessingAction(djId);
+   154→   154→    setTimeout(() => {
+   155→   155→      setDoubleJobs(prev => prev.map(dj =>
+   156→   156→        dj.id === djId ? { ...dj, status: 'active' as DoubleJobStatus, approvedById: currentUser?.id, approvedByName: currentUser?.name } : dj
+   157→   157→      ));
+   158→   158→      setProcessingAction(null);
+   159→   159→    }, 800);
+   160→   160→  };
+   161→   161→
+   162→   162→  // Handle reject
+   163→   163→  const handleReject = (djId: string) => {
+   164→   164→    setProcessingAction(djId);
+   165→   165→    setTimeout(() => {
+   166→   166→      setDoubleJobs(prev => prev.map(dj =>
+   167→   167→        dj.id === djId ? { ...dj, status: 'rejected' as DoubleJobStatus } : dj
+   168→   168→      ));
+   169→   169→      setProcessingAction(null);
+   170→   170→    }, 800);
+   171→   171→  };
+   172→   172→
+   173→   173→  // Calculate KPI bonus for new request
+   174→   174→  const calculateKPIBonus = (employeeId: string, targetProjectId: string) => {
+   175→   175→    const project = mockProjects.find(p => p.id === targetProjectId);
+   176→   176→    const kpi = mockKPI.find(k => k.userId === employeeId);
+   177→   177→    // Bonus based on project urgency and employee performance
+   178→   178→    let bonus = 5; // base
+   179→   179→    if (project) {
+   180→   180→      const daysToDeadline = Math.max(0, Math.ceil((new Date(project.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+   181→   181→      if (daysToDeadline < 14) bonus += 3; // urgent
+   182→   182→      if (daysToDeadline < 7) bonus += 2; // very urgent
+   183→   183→    }
+   184→   184→    if (kpi && kpi.totalScore >= 90) bonus += 2; // high performer
+   185→   185→    return bonus;
+   186→   186→  };
+   187→   187→
+   188→   188→  // Get source project for employee
+   189→   189→  const getSourceProject = (employeeId: string) => {
+   190→   190→    const user = mockUsers.find(u => u.id === employeeId);
+   191→   191→    if (user?.isTeamLead && user.leadProjectId) {
+   192→   192→      return mockProjects.find(p => p.id === user.leadProjectId);
+   193→   193→    }
+   194→   194→    // Find first project the employee belongs to
+   195→   195→    return mockProjects.find(p => p.memberIds.includes(employeeId));
+   196→   196→  };
+   197→   197→
+   198→   198→  // Handle request submission
+   199→   199→  const handleRequestSubmit = () => {
+   200→   200→    if (!selectedEmployeeId || !selectedTargetProjectId) return;
+   201→   201→    const employee = mockUsers.find(u => u.id === selectedEmployeeId);
+   202→   202→    const targetProject = mockProjects.find(p => p.id === selectedTargetProjectId);
+   203→   203→    const sourceProject = getSourceProject(selectedEmployeeId);
+   204→   204→    if (!employee || !targetProject || !sourceProject) return;
+   205→   205→
+   206→   206→    const kpiBonus = calculateKPIBonus(selectedEmployeeId, selectedTargetProjectId);
+   207→   207→    const newDJ: DoubleJob = {
+   208→   208→      id: `dj${Date.now()}`,
+   209→   209→      employeeId: employee.id,
+   210→   210→      employeeName: employee.name,
+   211→   211→      sourceProjectId: sourceProject.id,
+   212→   212→      sourceProjectName: sourceProject.name,
+   213→   213→      targetProjectId: targetProject.id,
+   214→   214→      targetProjectName: targetProject.name,
+   215→   215→      status: 'requested',
+   216→   216→      kpiBonusPoints: kpiBonus,
+   217→   217→      createdAt: new Date().toISOString().split('T')[0],
+   218→   218→    };
+   219→   219→    setDoubleJobs(prev => [...prev, newDJ]);
+   220→   220→    setConfirmDialogOpen(false);
+   221→   221→    setRequestDialogOpen(false);
+   222→   222→    setSelectedEmployeeId('');
+   223→   223→    setSelectedTargetProjectId('');
+   224→   224→  };
+   225→   225→
+   226→   226→  // ============================================================
+   227→   227→  // RENDER: HRD View
+   228→   228→  // ============================================================
+   229→   229→  if (isHRD) {
+   230→   230→    return (
+   231→   231→      <div className="space-y-6 p-1">
+   232→   232→        {/* Summary Cards */}
+   233→   233→        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+   234→   234→          <Card className="border-emerald-200 dark:border-emerald-800 bg-gradient-to-br from-emerald-50/50 to-teal-50/30 dark:from-emerald-950/20 dark:to-teal-950/10">
+   235→   235→            <CardHeader className="pb-2">
+   236→   236→              <div className="flex items-center gap-2">
+   237→   237→                <div className="flex items-center justify-center size-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40">
+   238→   238→                  <GitMerge className="size-5 text-emerald-600 dark:text-emerald-400" />
+   239→   239→                </div>
+   240→   240→                <CardTitle className="text-sm font-medium text-emerald-700 dark:text-emerald-300">Double Job Aktif</CardTitle>
+   241→   241→              </div>
+   242→   242→            </CardHeader>
+   243→   243→            <CardContent>
+   244→   244→              <p className="text-3xl font-bold text-emerald-900 dark:text-emerald-100">{activeDoubleJobs.length}</p>
+   245→   245→              <p className="text-xs text-muted-foreground mt-1">karyawan dengan penugasan ganda</p>
+   246→   246→            </CardContent>
+   247→   247→          </Card>
+   248→   248→
+   249→   249→          <Card className="border-amber-200 dark:border-amber-800 bg-gradient-to-br from-amber-50/50 to-orange-50/30 dark:from-amber-950/20 dark:to-orange-950/10">
+   250→   250→            <CardHeader className="pb-2">
+   251→   251→              <div className="flex items-center gap-2">
+   252→   252→                <div className="flex items-center justify-center size-10 rounded-lg bg-amber-100 dark:bg-amber-900/40">
+   253→   253→                  <Clock className="size-5 text-amber-600 dark:text-amber-400" />
+   254→   254→                </div>
+   255→   255→                <CardTitle className="text-sm font-medium text-amber-700 dark:text-amber-300">Permintaan Pending</CardTitle>
+   256→   256→              </div>
+   257→   257→            </CardHeader>
+   258→   258→            <CardContent>
+   259→   259→              <p className="text-3xl font-bold text-amber-900 dark:text-amber-100">{pendingRequests.length}</p>
+   260→   260→              <p className="text-xs text-muted-foreground mt-1">menunggu persetujuan</p>
+   261→   261→            </CardContent>
+   262→   262→          </Card>
+   263→   263→
+   264→   264→          <Card className="border-teal-200 dark:border-teal-800 bg-gradient-to-br from-teal-50/50 to-cyan-50/30 dark:from-teal-950/20 dark:to-cyan-950/10">
+   265→   265→            <CardHeader className="pb-2">
+   266→   266→              <div className="flex items-center gap-2">
+   267→   267→                <div className="flex items-center justify-center size-10 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+   268→   268→                  <Award className="size-5 text-teal-600 dark:text-teal-400" />
+   269→   269→                </div>
+   270→   270→                <CardTitle className="text-sm font-medium text-teal-700 dark:text-teal-300">Total KPI Bonus</CardTitle>
+   271→   271→              </div>
+   272→   272→            </CardHeader>
+   273→   273→            <CardContent>
+   274→   274→              <p className="text-3xl font-bold text-teal-900 dark:text-teal-100">{totalKPIBonus}</p>
+   275→   275→              <p className="text-xs text-muted-foreground mt-1">poin bonus terdistribusi</p>
+   276→   276→            </CardContent>
+   277→   277→          </Card>
+   278→   278→        </div>
+   279→   279→
+   280→   280→        {/* Double Job Records List */}
+   281→   281→        <Card className="border-emerald-200/50 dark:border-emerald-800/50">
+   282→   282→          <CardHeader>
+   283→   283→            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+   284→   284→              <div>
+   285→   285→                <CardTitle className="text-emerald-900 dark:text-emerald-100 flex items-center gap-2">
+   286→   286→                  <GitMerge className="size-5" />
+   287→   287→                  Daftar Double Job
+   288→   288→                </CardTitle>
+   289→   289→                <CardDescription>Semua catatan penugasan ganda karyawan</CardDescription>
+   290→   290→              </div>
+   291→   291→              <Dialog open={requestDialogOpen} onOpenChange={setRequestDialogOpen}>
+   292→   292→                <DialogTrigger asChild>
+   293→   293→                  <Button className="bg-emerald-600 hover:bg-emerald-700 text-white">
+   294→   294→                    <Plus className="size-4 mr-1" />
+   295→   295→                    Ajukan Double Job
+   296→   296→                  </Button>
+   297→   297→                </DialogTrigger>
+   298→   298→                <DialogContent className="sm:max-w-md">
+   299→   299→                  <DialogHeader>
+   300→   300→                    <DialogTitle className="flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
+   301→   301→                      <GitMerge className="size-5" />
+   302→   302→                      Ajukan Double Job Baru
+   303→   303→                    </DialogTitle>
+   304→   304→                    <DialogDescription>Pilih karyawan idle dan proyek target untuk penugasan ganda</DialogDescription>
+   305→   305→                  </DialogHeader>
+   306→   306→                  <div className="space-y-4 py-2">
+   307→   307→                    <div className="space-y-2">
+   308→   308→                      <Label className="text-emerald-700 dark:text-emerald-300">Karyawan (Idle)</Label>
+   309→   309→                      <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}>
+   310→   310→                        <SelectTrigger className="w-full">
+   311→   311→                          <SelectValue placeholder="Pilih karyawan idle..." />
+   312→   312→                        </SelectTrigger>
+   313→   313→                        <SelectContent>
+   314→   314→                          {idleEmployees.map(emp => emp && (
+   315→   315→                            <SelectItem key={emp.id} value={emp.id}>
+   316→   316→                              {emp.name} — {emp.position}
+   317→   317→                            </SelectItem>
+   318→   318→                          ))}
+   319→   319→                        </SelectContent>
+   320→   320→                      </Select>
+   321→   321→                      {idleEmployees.length === 0 && (
+   322→   322→                        <p className="text-xs text-muted-foreground italic">Tidak ada karyawan idle saat ini</p>
+   323→   323→                      )}
+   324→   324→                    </div>
+   325→   325→                    <div className="space-y-2">
+   326→   326→                      <Label className="text-emerald-700 dark:text-emerald-300">Proyek Target</Label>
+   327→   327→                      <Select value={selectedTargetProjectId} onValueChange={setSelectedTargetProjectId}>
+   328→   328→                        <SelectTrigger className="w-full">
+   329→   329→                          <SelectValue placeholder="Pilih proyek yang butuh bantuan..." />
+   330→   330→                        </SelectTrigger>
+   331→   331→                        <SelectContent>
+   332→   332→                          {activeProjects.map(proj => (
+   333→   333→                            <SelectItem key={proj.id} value={proj.id}>
+   334→   334→                              {proj.name}
+   335→   335→                            </SelectItem>
+   336→   336→                          ))}
+   337→   337→                        </SelectContent>
+   338→   338→                      </Select>
+   339→   339→                    </div>
+   340→   340→                    {selectedEmployeeId && selectedTargetProjectId && (
+   341→   341→                      <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
+   342→   342→                        <p className="text-sm font-medium text-emerald-800 dark:text-emerald-200">Penilaian Dampak</p>
+   343→   343→                        {(() => {
+   344→   344→                          const emp = mockUsers.find(u => u.id === selectedEmployeeId);
+   345→   345→                          const src = getSourceProject(selectedEmployeeId);
+   346→   346→                          const tgt = mockProjects.find(p => p.id === selectedTargetProjectId);
+   347→   347→                          const bonus = calculateKPIBonus(selectedEmployeeId, selectedTargetProjectId);
+   348→   348→                          const kpi = mockKPI.find(k => k.userId === selectedEmployeeId);
+   349→   349→                          return (
+   350→   350→                            <>
+   351→   351→                              <p className="text-xs text-muted-foreground">Karyawan: <span className="font-medium text-foreground">{emp?.name}</span></p>
+   352→   352→                              <p className="text-xs text-muted-foreground">Proyek Asal: <span className="font-medium text-foreground">{src?.name || '—'}</span></p>
+   353→   353→                              <p className="text-xs text-muted-foreground">Proyek Target: <span className="font-medium text-foreground">{tgt?.name || '—'}</span></p>
+   354→   354→                              <p className="text-xs text-muted-foreground">KPI Saat Ini: <span className="font-medium text-foreground">{kpi?.totalScore || '—'}</span></p>
+   355→   355→                              <Separator className="my-2" />
+   356→   356→                              <div className="flex items-center gap-2">
+   357→   357→                                <Award className="size-4 text-teal-600 dark:text-teal-400" />
+   358→   358→                                <p className="text-sm font-semibold text-teal-700 dark:text-teal-300">KPI Bonus: +{bonus} poin</p>
+   359→   359→                              </div>
+   360→   360→                              {kpi && kpi.burnoutIndex > 40 && (
+   361→   361→                                <div className="flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400">
+   362→   362→                                  <AlertTriangle className="size-3" />
+   363→   363→                                  Burnout Index tinggi ({kpi.burnoutIndex}) — pertimbangkan penundaan
+   364→   364→                                </div>
+   365→   365→                              )}
+   366→   366→                            </>
+   367→   367→                          );
+   368→   368→                        })()}
+   369→   369→                      </div>
+   370→   370→                    )}
+   371→   371→                  </div>
+   372→   372→                  <DialogFooter>
+   373→   373→                    <Button variant="outline" onClick={() => { setRequestDialogOpen(false); setSelectedEmployeeId(''); setSelectedTargetProjectId(''); }}>Batal</Button>
+   374→   374→                    <Button
+   375→   375→                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   376→   376→                      disabled={!selectedEmployeeId || !selectedTargetProjectId}
+   377→   377→                      onClick={() => setConfirmDialogOpen(true)}
+   378→   378→                    >
+   379→   379→                      Ajukan
+   380→   380→                    </Button>
+   381→   381→                  </DialogFooter>
+   382→   382→                </DialogContent>
+   383→   383→              </Dialog>
+   384→   384→
+   385→   385→              {/* Confirmation Dialog */}
+   386→   386→              <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+   387→   387→                <DialogContent className="sm:max-w-md">
+   388→   388→                  <DialogHeader>
+   389→   389→                    <DialogTitle className="flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
+   390→   390→                      <Shield className="size-5" />
+   391→   391→                      Konfirmasi Double Job
+   392→   392→                    </DialogTitle>
+   393→   393→                    <DialogDescription>Persetujuan teknis diperlukan sebelum penarikan karyawan</DialogDescription>
+   394→   394→                  </DialogHeader>
+   395→   395→                  <div className="space-y-3 py-2">
+   396→   396→                    <Alert className="border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
+   397→   397→                      <AlertTriangle className="size-4 text-amber-600" />
+   398→   398→                      <AlertTitle className="text-amber-800 dark:text-amber-200 text-sm">Perhatian</AlertTitle>
+   399→   399→                      <AlertDescription className="text-xs text-amber-700 dark:text-amber-300">
+   400→   400→                        Koordinasi dan persetujuan teknis dari Ketua Tim proyek asal diperlukan sebelum penarikan terjadi. Target sprint proyek asal tidak boleh terganggu.
+   401→   401→                      </AlertDescription>
+   402→   402→                    </Alert>
+   403→   403→                    {selectedEmployeeId && selectedTargetProjectId && (() => {
+   404→   404→                      const emp = mockUsers.find(u => u.id === selectedEmployeeId);
+   405→   405→                      const src = getSourceProject(selectedEmployeeId);
+   406→   406→                      const tgt = mockProjects.find(p => p.id === selectedTargetProjectId);
+   407→   407→                      const bonus = calculateKPIBonus(selectedEmployeeId, selectedTargetProjectId);
+   408→   408→                      return (
+   409→   409→                        <div className="p-3 rounded-lg bg-muted space-y-1.5">
+   410→   410→                          <p className="text-sm"><span className="text-muted-foreground">Karyawan:</span> <span className="font-medium">{emp?.name}</span></p>
+   411→   411→                          <p className="text-sm flex items-center gap-1">
+   412→   412→                            <span className="text-muted-foreground">Asal:</span>
+   413→   413→                            <span className="font-medium">{src?.name}</span>
+   414→   414→                            <ArrowRight className="size-3 text-muted-foreground" />
+   415→   415→                            <span className="text-muted-foreground">Target:</span>
+   416→   416→                            <span className="font-medium">{tgt?.name}</span>
+   417→   417→                          </p>
+   418→   418→                          <p className="text-sm"><span className="text-muted-foreground">KPI Bonus:</span> <span className="font-semibold text-teal-600 dark:text-teal-400">+{bonus} poin</span></p>
+   419→   419→                        </div>
+   420→   420→                      );
+   421→   421→                    })()}
+   422→   422→                  </div>
+   423→   423→                  <DialogFooter>
+   424→   424→                    <Button variant="outline" onClick={() => setConfirmDialogOpen(false)}>Batal</Button>
+   425→   425→                    <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleRequestSubmit}>
+   426→   426→                      <CheckCircle className="size-4 mr-1" />
+   427→   427→                      Konfirmasi & Ajukan
+   428→   428→                    </Button>
+   429→   429→                  </DialogFooter>
+   430→   430→                </DialogContent>
+   431→   431→              </Dialog>
+   432→   432→            </div>
+   433→   433→          </CardHeader>
+   434→   434→          <CardContent>
+   435→   435→            {doubleJobs.length === 0 ? (
+   436→   436→              <div className="text-center py-8 text-muted-foreground">
+   437→   437→                <GitMerge className="size-10 mx-auto mb-2 opacity-30" />
+   438→   438→                <p className="text-sm">Belum ada catatan Double Job</p>
+   439→   439→              </div>
+   440→   440→            ) : (
+   441→   441→              <div className="space-y-3">
+   442→   442→                {doubleJobs.map(dj => {
+   443→   443→                  const employee = mockUsers.find(u => u.id === dj.employeeId);
+   444→   444→                  return (
+   445→   445→                    <div
+   446→   446→                      key={dj.id}
+   447→   447→                      className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors bg-white dark:bg-slate-900/50"
+   448→   448→                    >
+   449→   449→                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+   450→   450→                        <div className="flex items-center gap-3">
+   451→   451→                          <Avatar className="size-10 border border-emerald-200 dark:border-emerald-800">
+   452→   452→                            <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-sm font-medium">
+   453→   453→                              {employee?.avatar || dj.employeeName.split(' ').map(n => n[0]).join('')}
+   454→   454→                            </AvatarFallback>
+   455→   455→                          </Avatar>
+   456→   456→                          <div>
+   457→   457→                            <p className="font-medium text-sm">{dj.employeeName}</p>
+   458→   458→                            <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+   459→   459→                              {dj.sourceProjectName}
+   460→   460→                              <ArrowRight className="size-3" />
+   461→   461→                              {dj.targetProjectName}
+   462→   462→                            </p>
+   463→   463→                          </div>
+   464→   464→                        </div>
+   465→   465→                        <div className="flex items-center gap-2 flex-wrap">
+   466→   466→                          <DoubleJobStatusBadge status={dj.status} />
+   467→   467→                          <Badge variant="outline" className="bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300 border-teal-200 dark:border-teal-800 text-xs">
+   468→   468→                            <Award className="size-3 mr-1" />
+   469→   469→                            +{dj.kpiBonusPoints} KPI
+   470→   470→                          </Badge>
+   471→   471→                          {dj.approvedByName && (
+   472→   472→                            <Badge variant="outline" className="text-xs bg-slate-50 dark:bg-slate-800/50">
+   473→   473→                              <UserCheck className="size-3 mr-1" />
+   474→   474→                              {dj.approvedByName}
+   475→   475→                            </Badge>
+   476→   476→                          )}
+   477→   477→                          <span className="text-xs text-muted-foreground">{formatDate(dj.createdAt)}</span>
+   478→   478→                        </div>
+   479→   479→                      </div>
+   480→   480→                    </div>
+   481→   481→                  );
+   482→   482→                })}
+   483→   483→              </div>
+   484→   484→            )}
+   485→   485→          </CardContent>
+   486→   486→        </Card>
+   487→   487→
+   488→   488→        {/* Approval Workflow */}
+   489→   489→        <Card className="border-amber-200/50 dark:border-amber-800/50">
+   490→   490→          <CardHeader>
+   491→   491→            <CardTitle className="flex items-center gap-2 text-amber-900 dark:text-amber-100">
+   492→   492→              <Clock className="size-5" />
+   493→   493→              Alur Persetujuan
+   494→   494→            </CardTitle>
+   495→   495→            <CardDescription>Permintaan Double Job yang menunggu persetujuan</CardDescription>
+   496→   496→          </CardHeader>
+   497→   497→          <CardContent>
+   498→   498→            {pendingRequests.length === 0 ? (
+   499→   499→              <div className="text-center py-6 text-muted-foreground">
+   500→   500→                <CheckCircle className="size-8 mx-auto mb-2 opacity-30" />
+   501→   501→                <p className="text-sm">Tidak ada permintaan pending</p>
+   502→   502→              </div>
+   503→   503→            ) : (
+   504→   504→              <div className="space-y-3">
+   505→   505→                {pendingRequests.map(dj => {
+   506→   506→                  const sourceProject = mockProjects.find(p => p.id === dj.sourceProjectId);
+   507→   507→                  const teamLead = sourceProject ? mockUsers.find(u => u.id === sourceProject.teamLeadId) : null;
+   508→   508→                  const employee = mockUsers.find(u => u.id === dj.employeeId);
+   509→   509→                  return (
+   510→   510→                    <div key={dj.id} className="p-4 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10">
+   511→   511→                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+   512→   512→                        <div className="space-y-1.5">
+   513→   513→                          <div className="flex items-center gap-2">
+   514→   514→                            <Avatar className="size-8 border border-amber-200 dark:border-amber-800">
+   515→   515→                              <AvatarFallback className="bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-xs font-medium">
+   516→   516→                                {employee?.avatar || dj.employeeName.split(' ').map(n => n[0]).join('')}
+   517→   517→                              </AvatarFallback>
+   518→   518→                            </Avatar>
+   519→   519→                            <p className="font-medium text-sm">{dj.employeeName}</p>
+   520→   520→                          </div>
+   521→   521→                          <p className="text-xs text-muted-foreground flex items-center gap-1">
+   522→   522→                            {dj.sourceProjectName}
+   523→   523→                            <ArrowRight className="size-3" />
+   524→   524→                            {dj.targetProjectName}
+   525→   525→                          </p>
+   526→   526→                          <p className="text-xs text-muted-foreground flex items-center gap-1">
+   527→   527→                            <Award className="size-3 text-teal-600" />
+   528→   528→                            KPI Bonus: +{dj.kpiBonusPoints} poin
+   529→   529→                          </p>
+   530→   530→                        </div>
+   531→   531→                        <div className="space-y-2">
+   532→   532→                          <div className="flex items-center gap-2">
+   533→   533→                            <Button
+   534→   534→                              size="sm"
+   535→   535→                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   536→   536→                              disabled={processingAction === dj.id}
+   537→   537→                              onClick={() => handleApprove(dj.id)}
+   538→   538→                            >
+   539→   539→                              {processingAction === dj.id ? <Loader2 className="size-3 mr-1 animate-spin" /> : <CheckCircle className="size-3 mr-1" />}
+   540→   540→                              Setujui
+   541→   541→                            </Button>
+   542→   542→                            <Button
+   543→   543→                              size="sm"
+   544→   544→                              variant="outline"
+   545→   545→                              className="border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/30"
+   546→   546→                              disabled={processingAction === dj.id}
+   547→   547→                              onClick={() => handleReject(dj.id)}
+   548→   548→                            >
+   549→   549→                              {processingAction === dj.id ? <Loader2 className="size-3 mr-1 animate-spin" /> : <XCircle className="size-3 mr-1" />}
+   550→   550→                              Tolak
+   551→   551→                            </Button>
+   552→   552→                          </div>
+   553→   553→                          {teamLead && (
+   554→   554→                            <p className="text-xs text-muted-foreground flex items-center gap-1">
+   555→   555→                              <Shield className="size-3 text-amber-600" />
+   556→   556→                              Konfirmasi Ketua Tim: <span className="font-medium">{teamLead.name}</span> (Proyek Asal)
+   557→   557→                            </p>
+   558→   558→                          )}
+   559→   559→                        </div>
+   560→   560→                      </div>
+   561→   561→                    </div>
+   562→   562→                  );
+   563→   563→                })}
+   564→   564→              </div>
+   565→   565→            )}
+   566→   566→            <Separator className="my-4" />
+   567→   567→            <Alert className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/30 dark:bg-emerald-950/10">
+   568→   568→              <Shield className="size-4 text-emerald-600" />
+   569→   569→              <AlertTitle className="text-emerald-800 dark:text-emerald-200 text-sm">Mekanisme Proteksi</AlertTitle>
+   570→   570→              <AlertDescription className="text-xs text-emerald-700 dark:text-emerald-300">
+   571→   571→                Koordinasi dan persetujuan teknis dari Ketua Tim proyek asal diperlukan sebelum penarikan terjadi. Target sprint proyek asal tidak boleh terganggu.
+   572→   572→              </AlertDescription>
+   573→   573→            </Alert>
+   574→   574→          </CardContent>
+   575→   575→        </Card>
+   576→   576→
+   577→   577→        {/* Two-column: Idle Monitor + Tech Debt Queue */}
+   578→   578→        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+   579→   579→          {/* Idle Employee Monitor */}
+   580→   580→          <Card className="border-emerald-200/50 dark:border-emerald-800/50">
+   581→   581→            <CardHeader>
+   582→   582→              <CardTitle className="flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
+   583→   583→                <Users className="size-5" />
+   584→   584→                Monitor Karyawan Idle
+   585→   585→              </CardTitle>
+   586→   586→              <CardDescription>Karyawan dengan status ketersediaan saat ini</CardDescription>
+   587→   587→            </CardHeader>
+   588→   588→            <CardContent>
+   589→   589→              <div className="space-y-3 max-h-80 overflow-y-auto">
+   590→   590→                {mockIdleRecords.map(ir => {
+   591→   591→                  const user = mockUsers.find(u => u.id === ir.userId);
+   592→   592→                  if (!user) return null;
+   593→   593→                  return (
+   594→   594→                    <div key={ir.userId} className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50">
+   595→   595→                      <div className="flex items-center justify-between">
+   596→   596→                        <div className="flex items-center gap-2">
+   597→   597→                          <Avatar className="size-8 border border-emerald-200 dark:border-emerald-800">
+   598→   598→                            <AvatarFallback className="bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+   599→   599→                              {user.avatar}
+   600→   600→                            </AvatarFallback>
+   601→   601→                          </Avatar>
+   602→   602→                          <div>
+   603→   603→                            <p className="text-sm font-medium">{user.name}</p>
+   604→   604→                            <p className="text-xs text-muted-foreground">{user.position}</p>
+   605→   605→                          </div>
+   606→   606→                        </div>
+   607→   607→                        <IdleStatusBadge status={ir.status} />
+   608→   608→                      </div>
+   609→   609→                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+   610→   610→                        {ir.availableSince && (
+   611→   611→                          <span className="flex items-center gap-1">
+   612→   612→                            <Clock className="size-3" />
+   613→   613→                            Idle sejak {formatDateTime(ir.availableSince)}
+   614→   614→                          </span>
+   615→   615→                        )}
+   616→   616→                        {ir.currentProjectIds.length > 0 && (
+   617→   617→                          <span className="flex items-center gap-1">
+   618→   618→                            <Briefcase className="size-3" />
+   619→   619→                            {ir.currentProjectIds.length} proyek
+   620→   620→                          </span>
+   621→   621→                        )}
+   622→   622→                        {ir.status === 'idle' && (
+   623→   623→                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 text-[10px]">
+   624→   624→                            <Zap className="size-2.5 mr-0.5" />
+   625→   625→                            Kapasitas Tersedia
+   626→   626→                          </Badge>
+   627→   627→                        )}
+   628→   628→                      </div>
+   629→   629→                    </div>
+   630→   630→                  );
+   631→   631→                })}
+   632→   632→              </div>
+   633→   633→            </CardContent>
+   634→   634→          </Card>
+   635→   635→
+   636→   636→          {/* Technical Debt Queue */}
+   637→   637→          <Card className="border-teal-200/50 dark:border-teal-800/50">
+   638→   638→            <CardHeader>
+   639→   639→              <CardTitle className="flex items-center gap-2 text-teal-900 dark:text-teal-100">
+   640→   640→                <FileText className="size-5" />
+   641→   641→                Antrian Utang Teknis
+   642→   642→              </CardTitle>
+   643→   643→              <CardDescription>Tiket technical debt yang dapat dikerjakan karyawan idle</CardDescription>
+   644→   644→            </CardHeader>
+   645→   645→            <CardContent>
+   646→   646→              {techDebtTickets.length === 0 ? (
+   647→   647→                <div className="text-center py-6 text-muted-foreground">
+   648→   648→                  <FileText className="size-8 mx-auto mb-2 opacity-30" />
+   649→   649→                  <p className="text-sm">Tidak ada utang teknis</p>
+   650→   650→                </div>
+   651→   651→              ) : (
+   652→   652→                <div className="space-y-3 max-h-80 overflow-y-auto">
+   653→   653→                  {techDebtTickets.map(ticket => {
+   654→   654→                    const project = mockProjects.find(p => p.id === ticket.projectId);
+   655→   655→                    return (
+   656→   656→                      <div key={ticket.id} className="p-3 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/30 dark:bg-teal-950/10">
+   657→   657→                        <div className="flex items-start justify-between gap-2">
+   658→   658→                          <div className="space-y-1">
+   659→   659→                            <div className="flex items-center gap-1.5">
+   660→   660→                              <Badge variant="outline" className="bg-slate-100 text-slate-600 dark:bg-slate-800/50 dark:text-slate-300 border-slate-200 dark:border-slate-700 text-[10px] px-1.5">
+   661→   661→                                TD
+   662→   662→                              </Badge>
+   663→   663→                              <p className="text-sm font-medium">{ticket.title}</p>
+   664→   664→                            </div>
+   665→   665→                            <p className="text-xs text-muted-foreground">{ticket.description}</p>
+   666→   666→                            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+   667→   667→                              {project && <span className="flex items-center gap-1"><Briefcase className="size-3" />{project.name}</span>}
+   668→   668→                              <span className="flex items-center gap-1">
+   669→   669→                                <Users className="size-3" />
+   670→   670→                                {ticket.assigneeName}
+   671→   671→                              </span>
+   672→   672→                            </div>
+   673→   673→                          </div>
+   674→   674→                          <Badge variant="outline" className="bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300 border-teal-200 dark:border-teal-800 text-xs shrink-0">
+   675→   675→                            <Award className="size-3 mr-0.5" />
+   676→   676→                            +3 KPI
+   677→   677→                          </Badge>
+   678→   678→                        </div>
+   679→   679→                      </div>
+   680→   680→                    );
+   681→   681→                  })}
+   682→   682→                </div>
+   683→   683→              )}
+   684→   684→              <Separator className="my-3" />
+   685→   685→              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+   686→   686→                <Zap className="size-3 text-teal-600" />
+   687→   687→                <span>Karyawan idle dapat dikerjakan ke utang teknis untuk poin KPI tambahan</span>
+   688→   688→              </div>
+   689→   689→            </CardContent>
+   690→   690→          </Card>
+   691→   691→        </div>
+   692→   692→
+   693→   693→        {/* Protection Mechanism Info */}
+   694→   694→        <Alert className="border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20">
+   695→   695→          <Shield className="size-5 text-emerald-600 dark:text-emerald-400" />
+   696→   696→          <AlertTitle className="text-emerald-900 dark:text-emerald-100 font-semibold">Mekanisme Proteksi Penarikan Karyawan</AlertTitle>
+   697→   697→          <AlertDescription className="text-emerald-800 dark:text-emerald-200 space-y-1">
+   698→   698→            <p>Sebelum penarikan terjadi, harus ada koordinasi dan persetujuan teknis dari Ketua Tim proyek asal. Hal ini memastikan bahwa:</p>
+   699→   699→            <ul className="list-disc list-inside space-y-0.5 ml-2">
+   700→   700→              <li>Target sprint proyek asal tidak terganggu</li>
+   701→   701→              <li>Beban kerja tim asal terukur dan dapat diimbangi</li>
+   702→   702→              <li>Penarikan hanya dilakukan untuk kapasitas yang memang tersedia</li>
+   703→   703→              <li>KPI bonus diberikan sebagai kompensasi pengakuan kontribusi tambahan</li>
+   704→   704→            </ul>
+   705→   705→          </AlertDescription>
+   706→   706→        </Alert>
+   707→   707→      </div>
+   708→   708→    );
+   709→   709→  }
+   710→   710→
+   711→   711→  // ============================================================
+   712→   712→  // RENDER: Karyawan View
+   713→   713→  // ============================================================
+   714→   714→  return (
+   715→   715→    <div className="space-y-6 p-1">
+   716→   716→      {/* My Double Job Summary */}
+   717→   717→      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   718→   718→        <Card className="border-emerald-200 dark:border-emerald-800 bg-gradient-to-br from-emerald-50/50 to-teal-50/30 dark:from-emerald-950/20 dark:to-teal-950/10">
+   719→   719→          <CardHeader className="pb-2">
+   720→   720→            <div className="flex items-center gap-2">
+   721→   721→              <div className="flex items-center justify-center size-10 rounded-lg bg-emerald-100 dark:bg-emerald-900/40">
+   722→   722→                <GitMerge className="size-5 text-emerald-600 dark:text-emerald-400" />
+   723→   723→              </div>
+   724→   724→              <CardTitle className="text-sm font-medium text-emerald-700 dark:text-emerald-300">Double Job Saya</CardTitle>
+   725→   725→            </div>
+   726→   726→          </CardHeader>
+   727→   727→          <CardContent>
+   728→   728→            <p className="text-3xl font-bold text-emerald-900 dark:text-emerald-100">
+   729→   729→              {myDoubleJobs.filter(dj => dj.status === 'active').length}
+   730→   730→            </p>
+   731→   731→            <p className="text-xs text-muted-foreground mt-1">penugasan ganda aktif</p>
+   732→   732→          </CardContent>
+   733→   733→        </Card>
+   734→   734→
+   735→   735→        <Card className="border-teal-200 dark:border-teal-800 bg-gradient-to-br from-teal-50/50 to-cyan-50/30 dark:from-teal-950/20 dark:to-cyan-950/10">
+   736→   736→          <CardHeader className="pb-2">
+   737→   737→            <div className="flex items-center gap-2">
+   738→   738→              <div className="flex items-center justify-center size-10 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+   739→   739→                <Award className="size-5 text-teal-600 dark:text-teal-400" />
+   740→   740→              </div>
+   741→   741→              <CardTitle className="text-sm font-medium text-teal-700 dark:text-teal-300">KPI Bonus Saya</CardTitle>
+   742→   742→            </div>
+   743→   743→          </CardHeader>
+   744→   744→          <CardContent>
+   745→   745→            <p className="text-3xl font-bold text-teal-900 dark:text-teal-100">+{myKPIBonus}</p>
+   746→   746→            <p className="text-xs text-muted-foreground mt-1">poin bonus dari double job</p>
+   747→   747→          </CardContent>
+   748→   748→        </Card>
+   749→   749→      </div>
+   750→   750→
+   751→   751→      {/* My Double Job Assignments */}
+   752→   752→      <Card className="border-emerald-200/50 dark:border-emerald-800/50">
+   753→   753→        <CardHeader>
+   754→   754→          <CardTitle className="flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
+   755→   755→            <GitMerge className="size-5" />
+   756→   756→            Penugasan Double Job Saya
+   757→   757→          </CardTitle>
+   758→   758→          <CardDescription>Detail penugasan ganda yang sedang berlaku</CardDescription>
+   759→   759→        </CardHeader>
+   760→   760→        <CardContent>
+   761→   761→          {myDoubleJobs.length === 0 ? (
+   762→   762→            <div className="text-center py-8 text-muted-foreground">
+   763→   763→              <GitMerge className="size-10 mx-auto mb-2 opacity-30" />
+   764→   764→              <p className="text-sm">Anda tidak memiliki penugasan Double Job saat ini</p>
+   765→   765→            </div>
+   766→   766→          ) : (
+   767→   767→            <div className="space-y-3">
+   768→   768→              {myDoubleJobs.map(dj => (
+   769→   769→                <div
+   770→   770→                  key={dj.id}
+   771→   771→                  className="p-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50"
+   772→   772→                >
+   773→   773→                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+   774→   774→                    <div className="space-y-1.5">
+   775→   775→                      <div className="flex items-center gap-2">
+   776→   776→                        <DoubleJobStatusBadge status={dj.status} />
+   777→   777→                        <span className="text-xs text-muted-foreground">{formatDate(dj.createdAt)}</span>
+   778→   778→                      </div>
+   779→   779→                      <div className="space-y-1">
+   780→   780→                        <div className="flex items-center gap-2 text-sm">
+   781→   781→                          <span className="text-muted-foreground">Proyek Asal:</span>
+   782→   782→                          <span className="font-medium">{dj.sourceProjectName}</span>
+   783→   783→                        </div>
+   784→   784→                        <div className="flex items-center gap-1 text-sm">
+   785→   785→                          <ArrowRight className="size-3 text-emerald-600" />
+   786→   786→                          <span className="text-muted-foreground">Proyek Target:</span>
+   787→   787→                          <span className="font-medium">{dj.targetProjectName}</span>
+   788→   788→                        </div>
+   789→   789→                      </div>
+   790→   790→                    </div>
+   791→   791→                    <div className="flex items-center gap-2">
+   792→   792→                      <Badge variant="outline" className="bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-300 border-teal-200 dark:border-teal-800">
+   793→   793→                        <Award className="size-3 mr-1" />
+   794→   794→                        +{dj.kpiBonusPoints} KPI Bonus
+   795→   795→                      </Badge>
+   796→   796→                      {dj.approvedByName && (
+   797→   797→                        <Badge variant="outline" className="text-xs bg-slate-50 dark:bg-slate-800/50">
+   798→   798→                          <UserCheck className="size-3 mr-1" />
+   799→   799→                          {dj.approvedByName}
+   800→   800→                        </Badge>
+   801→   801→                      )}
+   802→   802→                    </div>
+   803→   803→                  </div>
+   804→   804→                </div>
+   805→   805→              ))}
+   806→   806→            </div>
+   807→   807→          )}
+   808→   808→        </CardContent>
+   809→   809→      </Card>
+   810→   810→
+   811→   811→      {/* My KPI Bonus Detail */}
+   812→   812→      {myKPIBonus > 0 && (
+   813→   813→        <Card className="border-teal-200/50 dark:border-teal-800/50">
+   814→   814→          <CardHeader>
+   815→   815→            <CardTitle className="flex items-center gap-2 text-teal-900 dark:text-teal-100">
+   816→   816→              <TrendingUp className="size-5" />
+   817→   817→              Detail KPI Bonus
+   818→   818→            </CardTitle>
+   819→   819→            <CardDescription>Kompensasi KPI dari kontribusi Double Job</CardDescription>
+   820→   820→          </CardHeader>
+   821→   821→          <CardContent>
+   822→   822→            <div className="space-y-3">
+   823→   823→              {myDoubleJobs.filter(dj => dj.status === 'active').map(dj => (
+   824→   824→                <div key={dj.id} className="flex items-center justify-between p-3 rounded-lg bg-teal-50/30 dark:bg-teal-950/10 border border-teal-100 dark:border-teal-900/30">
+   825→   825→                  <div className="flex items-center gap-2">
+   826→   826→                    <GitMerge className="size-4 text-teal-600 dark:text-teal-400" />
+   827→   827→                    <div>
+   828→   828→                      <p className="text-sm font-medium">{dj.targetProjectName}</p>
+   829→   829→                      <p className="text-xs text-muted-foreground">Sejak {formatDate(dj.createdAt)}</p>
+   830→   830→                    </div>
+   831→   831→                  </div>
+   832→   832→                  <div className="text-right">
+   833→   833→                    <p className="text-lg font-bold text-teal-700 dark:text-teal-300">+{dj.kpiBonusPoints}</p>
+   834→   834→                    <p className="text-[10px] text-muted-foreground">poin KPI</p>
+   835→   835→                  </div>
+   836→   836→                </div>
+   837→   837→              ))}
+   838→   838→              <Separator />
+   839→   839→              <div className="flex items-center justify-between">
+   840→   840→                <span className="text-sm font-medium">Total KPI Bonus</span>
+   841→   841→                <span className="text-xl font-bold text-teal-700 dark:text-teal-300">+{myKPIBonus} poin</span>
+   842→   842→              </div>
+   843→   843→            </div>
+   844→   844→          </CardContent>
+   845→   845→        </Card>
+   846→   846→      )}
+   847→   847→
+   848→   848→      {/* My Availability Status */}
+   849→   849→      {myIdleRecord && (
+   850→   850→        <Card className="border-emerald-200/50 dark:border-emerald-800/50">
+   851→   851→          <CardHeader>
+   852→   852→            <CardTitle className="flex items-center gap-2 text-emerald-900 dark:text-emerald-100">
+   853→   853→              <Users className="size-5" />
+   854→   854→              Status Ketersediaan Saya
+   855→   855→            </CardTitle>
+   856→   856→          </CardHeader>
+   857→   857→          <CardContent>
+   858→   858→            <div className="flex items-center gap-3">
+   859→   859→              <IdleStatusBadge status={myIdleRecord.status} />
+   860→   860→              {myIdleRecord.availableSince && (
+   861→   861→                <span className="text-sm text-muted-foreground flex items-center gap-1">
+   862→   862→                  <Clock className="size-3" />
+   863→   863→                  Sejak {formatDateTime(myIdleRecord.availableSince)}
+   864→   864→                </span>
+   865→   865→              )}
+   866→   866→              {myIdleRecord.currentProjectIds.length > 0 && (
+   867→   867→                <span className="text-sm text-muted-foreground flex items-center gap-1">
+   868→   868→                  <Briefcase className="size-3" />
+   869→   869→                  {myIdleRecord.currentProjectIds.length} proyek aktif
+   870→   870→                </span>
+   871→   871→              )}
+   872→   872→            </div>
+   873→   873→          </CardContent>
+   874→   874→        </Card>
+   875→   875→      )}
+   876→   876→
+   877→   877→      {/* Protection Mechanism Info for Karyawan */}
+   878→   878→      <Alert className="border-emerald-300 dark:border-emerald-700 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/20">
+   879→   879→        <Shield className="size-5 text-emerald-600 dark:text-emerald-400" />
+   880→   880→        <AlertTitle className="text-emerald-900 dark:text-emerald-100 font-semibold">Proteksi Karyawan</AlertTitle>
+   881→   881→        <AlertDescription className="text-emerald-800 dark:text-emerald-200">
+   882→   882→          Sebelum penarikan terjadi, harus ada koordinasi dan persetujuan teknis dari Ketua Tim proyek asal. Target sprint proyek asal tidak boleh terganggu. KPI bonus diberikan sebagai kompensasi atas kontribusi tambahan Anda.
+   883→   883→        </AlertDescription>
+   884→   884→      </Alert>
+   885→   885→    </div>
+   886→   886→  );
+   887→   887→}
+   888→   888→

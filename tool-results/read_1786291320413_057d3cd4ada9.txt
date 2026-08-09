@@ -1,0 +1,832 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useState } from 'react';
+     4→     4→import { useAppStore } from '@/lib/store';
+     5→     5→import { mockGeofences, mockUsers } from '@/lib/mock-data';
+     6→     6→import type { GeofenceConfig, UserRole } from '@/lib/types';
+     7→     7→
+     8→     8→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+     9→     9→import { Badge } from '@/components/ui/badge';
+    10→    10→import { Button } from '@/components/ui/button';
+    11→    11→import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription } from '@/components/ui/dialog';
+    12→    12→import { Input } from '@/components/ui/input';
+    13→    13→import { Label } from '@/components/ui/label';
+    14→    14→import { Switch } from '@/components/ui/switch';
+    15→    15→import { Separator } from '@/components/ui/separator';
+    16→    16→import {
+    17→    17→  Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
+    18→    18→} from '@/components/ui/table';
+    19→    19→import { Alert, AlertDescription } from '@/components/ui/alert';
+    20→    20→
+    21→    21→import {
+    22→    22→  Settings, MapPin, Clock, Shield, Users, Server, Info,
+    23→    23→  Plus, Pencil, ToggleLeft, Navigation, Globe, Lock,
+    24→    24→  Building2, Layers, Target, Flame, Code2, GitBranch,
+    25→    25→  AlertTriangle, CheckCircle2,
+    26→    26→} from 'lucide-react';
+    27→    27→
+    28→    28→// ============================================================
+    29→    29→// Types
+    30→    30→// ============================================================
+    31→    31→
+    32→    32→interface GeofenceLocal {
+    33→    33→  id: string;
+    34→    34→  name: string;
+    35→    35→  latitude: number;
+    36→    36→  longitude: number;
+    37→    37→  radiusMeters: number;
+    38→    38→  isActive: boolean;
+    39→    39→}
+    40→    40→
+    41→    41→interface AttendanceSettingsLocal {
+    42→    42→  workStartTime: string;
+    43→    43→  normalEnd: string;
+    44→    44→  badEnd: string;
+    45→    45→  dangerStart: string;
+    46→    46→}
+    47→    47→
+    48→    48→interface SystemConfigLocal {
+    49→    49→  wipLimitDefault: number;
+    50→    50→  sprintDurationDefault: number;
+    51→    51→  kpiWeightQuality: number;
+    52→    52→  kpiWeightDelivery: number;
+    53→    53→  kpiWeightCollaboration: number;
+    54→    54→  kpiWeightAttendance: number;
+    55→    55→  burnoutThresholdHigh: number;
+    56→    56→  burnoutThresholdMedium: number;
+    57→    57→}
+    58→    58→
+    59→    59→// ============================================================
+    60→    60→// Role helpers
+    61→    61→// ============================================================
+    62→    62→
+    63→    63→const roleLabels: Record<UserRole, string> = {
+    64→    64→  hrd: 'HRD',
+    65→    65→  karyawan: 'Karyawan',
+    66→    66→  super_admin: 'Super Admin',
+    67→    67→};
+    68→    68→
+    69→    69→const roleBadgeClass: Record<UserRole, string> = {
+    70→    70→  hrd: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 border-teal-200',
+    71→    71→  karyawan: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border-emerald-200',
+    72→    72→  super_admin: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 border-amber-200',
+    73→    73→};
+    74→    74→
+    75→    75→// ============================================================
+    76→    76→// Access Denied
+    77→    77→// ============================================================
+    78→    78→
+    79→    79→function AccessDenied() {
+    80→    80→  return (
+    81→    81→    <div className="flex flex-col items-center justify-center min-h-[60vh] p-6">
+    82→    82→      <Card className="w-full max-w-md border-red-200 bg-gradient-to-br from-red-50/50 to-orange-50/30 dark:from-red-950/20 dark:to-orange-950/10">
+    83→    83→        <CardHeader className="items-center text-center">
+    84→    84→          <div className="flex items-center justify-center size-14 rounded-xl bg-red-100 dark:bg-red-900/40 mb-2">
+    85→    85→            <Lock className="size-7 text-red-600 dark:text-red-400" />
+    86→    86→          </div>
+    87→    87→          <CardTitle className="text-xl text-red-900 dark:text-red-100">
+    88→    88→            Akses Ditolak
+    89→    89→          </CardTitle>
+    90→    90→          <CardDescription>Modul Pengaturan hanya tersedia untuk Super Admin</CardDescription>
+    91→    91→        </CardHeader>
+    92→    92→        <CardContent className="text-center">
+    93→    93→          <p className="text-sm text-muted-foreground">
+    94→    94→            Anda tidak memiliki izin untuk mengakses konfigurasi sistem.
+    95→    95→            Hubungi administrator jika Anda memerlukan akses.
+    96→    96→          </p>
+    97→    97→        </CardContent>
+    98→    98→      </Card>
+    99→    99→    </div>
+   100→   100→  );
+   101→   101→}
+   102→   102→
+   103→   103→// ============================================================
+   104→   104→// Section: Geofence Configuration
+   105→   105→// ============================================================
+   106→   106→
+   107→   107→function GeofenceSection() {
+   108→   108→  const [geofences, setGeofences] = useState<GeofenceLocal[]>(
+   109→   109→    mockGeofences.map((g) => ({ ...g }))
+   110→   110→  );
+   111→   111→  const [editGeo, setEditGeo] = useState<GeofenceLocal | null>(null);
+   112→   112→  const [isAddOpen, setIsAddOpen] = useState(false);
+   113→   113→  const [newGeo, setNewGeo] = useState<Partial<GeofenceLocal>>({
+   114→   114→    name: '',
+   115→   115→    latitude: -6.2,
+   116→   116→    longitude: 106.8,
+   117→   117→    radiusMeters: 200,
+   118→   118→    isActive: true,
+   119→   119→  });
+   120→   120→
+   121→   121→  const toggleActive = (id: string) => {
+   122→   122→    setGeofences((prev) =>
+   123→   123→      prev.map((g) => (g.id === id ? { ...g, isActive: !g.isActive } : g))
+   124→   124→    );
+   125→   125→  };
+   126→   126→
+   127→   127→  const saveEdit = () => {
+   128→   128→    if (!editGeo) return;
+   129→   129→    setGeofences((prev) =>
+   130→   130→      prev.map((g) => (g.id === editGeo.id ? { ...editGeo } : g))
+   131→   131→    );
+   132→   132→    setEditGeo(null);
+   133→   133→  };
+   134→   134→
+   135→   135→  const addGeofence = () => {
+   136→   136→    if (!newGeo.name || newGeo.latitude == null || newGeo.longitude == null) return;
+   137→   137→    const geo: GeofenceLocal = {
+   138→   138→      id: `g${Date.now()}`,
+   139→   139→      name: newGeo.name,
+   140→   140→      latitude: newGeo.latitude,
+   141→   141→      longitude: newGeo.longitude,
+   142→   142→      radiusMeters: newGeo.radiusMeters ?? 200,
+   143→   143→      isActive: newGeo.isActive ?? true,
+   144→   144→    };
+   145→   145→    setGeofences((prev) => [...prev, geo]);
+   146→   146→    setNewGeo({ name: '', latitude: -6.2, longitude: 106.8, radiusMeters: 200, isActive: true });
+   147→   147→    setIsAddOpen(false);
+   148→   148→  };
+   149→   149→
+   150→   150→  return (
+   151→   151→    <Card className="border-emerald-200 dark:border-emerald-800">
+   152→   152→      <CardHeader>
+   153→   153→        <div className="flex items-center justify-between">
+   154→   154→          <div className="flex items-center gap-2">
+   155→   155→            <div className="flex items-center justify-center size-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40">
+   156→   156→              <MapPin className="size-5 text-emerald-600 dark:text-emerald-400" />
+   157→   157→            </div>
+   158→   158→            <div>
+   159→   159→              <CardTitle className="text-lg">Konfigurasi Geofence</CardTitle>
+   160→   160→              <CardDescription>Lokasi geofence untuk validasi absensi WFO</CardDescription>
+   161→   161→            </div>
+   162→   162→          </div>
+   163→   163→          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+   164→   164→            <DialogTrigger asChild>
+   165→   165→              <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
+   166→   166→                <Plus className="size-4 mr-1" /> Tambah
+   167→   167→              </Button>
+   168→   168→            </DialogTrigger>
+   169→   169→            <DialogContent>
+   170→   170→              <DialogHeader>
+   171→   171→                <DialogTitle>Tambah Lokasi Geofence</DialogTitle>
+   172→   172→                <DialogDescription>Tambahkan lokasi geofence baru untuk absensi</DialogDescription>
+   173→   173→              </DialogHeader>
+   174→   174→              <div className="grid gap-4 py-4">
+   175→   175→                <div className="grid gap-2">
+   176→   176→                  <Label htmlFor="new-name">Nama Lokasi</Label>
+   177→   177→                  <Input id="new-name" value={newGeo.name ?? ''} onChange={(e) => setNewGeo((p) => ({ ...p, name: e.target.value }))} placeholder="Nama lokasi..." />
+   178→   178→                </div>
+   179→   179→                <div className="grid grid-cols-2 gap-3">
+   180→   180→                  <div className="grid gap-2">
+   181→   181→                    <Label htmlFor="new-lat">Latitude</Label>
+   182→   182→                    <Input id="new-lat" type="number" step="0.0001" value={newGeo.latitude ?? ''} onChange={(e) => setNewGeo((p) => ({ ...p, latitude: parseFloat(e.target.value) || 0 }))} />
+   183→   183→                  </div>
+   184→   184→                  <div className="grid gap-2">
+   185→   185→                    <Label htmlFor="new-lng">Longitude</Label>
+   186→   186→                    <Input id="new-lng" type="number" step="0.0001" value={newGeo.longitude ?? ''} onChange={(e) => setNewGeo((p) => ({ ...p, longitude: parseFloat(e.target.value) || 0 }))} />
+   187→   187→                  </div>
+   188→   188→                </div>
+   189→   189→                <div className="grid gap-2">
+   190→   190→                  <Label htmlFor="new-radius">Radius (meter)</Label>
+   191→   191→                  <Input id="new-radius" type="number" value={newGeo.radiusMeters ?? 200} onChange={(e) => setNewGeo((p) => ({ ...p, radiusMeters: parseInt(e.target.value) || 200 }))} />
+   192→   192→                </div>
+   193→   193→              </div>
+   194→   194→              <DialogFooter>
+   195→   195→                <DialogClose asChild>
+   196→   196→                  <Button variant="outline">Batal</Button>
+   197→   197→                </DialogClose>
+   198→   198→                <Button onClick={addGeofence} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+   199→   199→                  Simpan
+   200→   200→                </Button>
+   201→   201→              </DialogFooter>
+   202→   202→            </DialogContent>
+   203→   203→          </Dialog>
+   204→   204→        </div>
+   205→   205→      </CardHeader>
+   206→   206→      <CardContent className="space-y-4">
+   207→   207→        <div className="grid gap-4">
+   208→   208→          {geofences.map((geo) => (
+   209→   209→            <div
+   210→   210→              key={geo.id}
+   211→   211→              className={`rounded-lg border p-4 transition-colors ${
+   212→   212→                geo.isActive
+   213→   213→                  ? 'border-emerald-200 bg-emerald-50/30 dark:border-emerald-800 dark:bg-emerald-950/20'
+   214→   214→                  : 'border-slate-200 bg-slate-50/30 dark:border-slate-700 dark:bg-slate-900/20'
+   215→   215→              }`}
+   216→   216→            >
+   217→   217→              <div className="flex items-start justify-between gap-4 flex-wrap">
+   218→   218→                <div className="flex-1 min-w-0">
+   219→   219→                  <div className="flex items-center gap-2 mb-2">
+   220→   220→                    <Navigation className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+   221→   221→                    <span className="font-semibold text-sm truncate">{geo.name}</span>
+   222→   222→                    <Badge variant="outline" className={geo.isActive ? 'border-emerald-300 text-emerald-700 dark:border-emerald-600 dark:text-emerald-400' : 'border-slate-300 text-slate-500'}>
+   223→   223→                      {geo.isActive ? 'Aktif' : 'Nonaktif'}
+   224→   224→                    </Badge>
+   225→   225→                  </div>
+   226→   226→                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm text-muted-foreground">
+   227→   227→                    <div className="flex items-center gap-1">
+   228→   228→                      <Globe className="size-3.5 shrink-0" />
+   229→   229→                      <span>Lat: {geo.latitude.toFixed(4)}</span>
+   230→   230→                    </div>
+   231→   231→                    <div className="flex items-center gap-1">
+   232→   232→                      <Globe className="size-3.5 shrink-0" />
+   233→   233→                      <span>Lng: {geo.longitude.toFixed(4)}</span>
+   234→   234→                    </div>
+   235→   235→                    <div className="flex items-center gap-1">
+   236→   236→                      <MapPin className="size-3.5 shrink-0" />
+   237→   237→                      <span>Radius: {geo.radiusMeters}m</span>
+   238→   238→                    </div>
+   239→   239→                  </div>
+   240→   240→                </div>
+   241→   241→                <div className="flex items-center gap-2 shrink-0">
+   242→   242→                  <Dialog open={editGeo?.id === geo.id} onOpenChange={(open) => { if (!open) setEditGeo(null); }}>
+   243→   243→                    <DialogTrigger asChild>
+   244→   244→                      <Button size="sm" variant="outline" onClick={() => setEditGeo({ ...geo })}>
+   245→   245→                        <Pencil className="size-3.5 mr-1" /> Edit
+   246→   246→                      </Button>
+   247→   247→                    </DialogTrigger>
+   248→   248→                    <DialogContent>
+   249→   249→                      <DialogHeader>
+   250→   250→                        <DialogTitle>Edit Geofence</DialogTitle>
+   251→   251→                        <DialogDescription>Ubah koordinat dan radius lokasi</DialogDescription>
+   252→   252→                      </DialogHeader>
+   253→   253→                      {editGeo && (
+   254→   254→                        <div className="grid gap-4 py-4">
+   255→   255→                          <div className="grid gap-2">
+   256→   256→                            <Label>Nama Lokasi</Label>
+   257→   257→                            <Input value={editGeo.name} onChange={(e) => setEditGeo((p) => p ? { ...p, name: e.target.value } : p)} />
+   258→   258→                          </div>
+   259→   259→                          <div className="grid grid-cols-2 gap-3">
+   260→   260→                            <div className="grid gap-2">
+   261→   261→                              <Label>Latitude</Label>
+   262→   262→                              <Input type="number" step="0.0001" value={editGeo.latitude} onChange={(e) => setEditGeo((p) => p ? { ...p, latitude: parseFloat(e.target.value) || 0 } : p)} />
+   263→   263→                            </div>
+   264→   264→                            <div className="grid gap-2">
+   265→   265→                              <Label>Longitude</Label>
+   266→   266→                              <Input type="number" step="0.0001" value={editGeo.longitude} onChange={(e) => setEditGeo((p) => p ? { ...p, longitude: parseFloat(e.target.value) || 0 } : p)} />
+   267→   267→                            </div>
+   268→   268→                          </div>
+   269→   269→                          <div className="grid gap-2">
+   270→   270→                            <Label>Radius (meter)</Label>
+   271→   271→                            <Input type="number" value={editGeo.radiusMeters} onChange={(e) => setEditGeo((p) => p ? { ...p, radiusMeters: parseInt(e.target.value) || 200 } : p)} />
+   272→   272→                          </div>
+   273→   273→                        </div>
+   274→   274→                      )}
+   275→   275→                      <DialogFooter>
+   276→   276→                        <DialogClose asChild>
+   277→   277→                          <Button variant="outline">Batal</Button>
+   278→   278→                        </DialogClose>
+   279→   279→                        <Button onClick={saveEdit} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+   280→   280→                          Simpan
+   281→   281→                        </Button>
+   282→   282→                      </DialogFooter>
+   283→   283→                    </DialogContent>
+   284→   284→                  </Dialog>
+   285→   285→                  <div className="flex items-center gap-2">
+   286→   286→                    <Switch checked={geo.isActive} onCheckedChange={() => toggleActive(geo.id)} />
+   287→   287→                  </div>
+   288→   288→                </div>
+   289→   289→              </div>
+   290→   290→              {/* Visual map placeholder */}
+   291→   291→              <div className="mt-3 rounded-md border border-dashed border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/10 p-3">
+   292→   292→                <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 mb-1">
+   293→   293→                  <MapPin className="size-3.5" />
+   294→   294→                  <span className="font-medium">Visualisasi Peta</span>
+   295→   295→                </div>
+   296→   296→                <div className="grid grid-cols-3 gap-2 text-xs text-muted-foreground">
+   297→   297→                  <div className="rounded bg-white dark:bg-slate-800 p-1.5 text-center border">
+   298→   298→                    <div className="text-[10px] uppercase tracking-wider mb-0.5">Latitude</div>
+   299→   299→                    <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">{geo.latitude.toFixed(6)}</div>
+   300→   300→                  </div>
+   301→   301→                  <div className="rounded bg-white dark:bg-slate-800 p-1.5 text-center border">
+   302→   302→                    <div className="text-[10px] uppercase tracking-wider mb-0.5">Longitude</div>
+   303→   303→                    <div className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">{geo.longitude.toFixed(6)}</div>
+   304→   304→                  </div>
+   305→   305→                  <div className="rounded bg-white dark:bg-slate-800 p-1.5 text-center border">
+   306→   306→                    <div className="text-[10px] uppercase tracking-wider mb-0.5">Radius</div>
+   307→   307→                    <div className="font-mono font-semibold text-teal-700 dark:text-teal-300">{geo.radiusMeters}m</div>
+   308→   308→                  </div>
+   309→   309→                </div>
+   310→   310→              </div>
+   311→   311→            </div>
+   312→   312→          ))}
+   313→   313→        </div>
+   314→   314→      </CardContent>
+   315→   315→    </Card>
+   316→   316→  );
+   317→   317→}
+   318→   318→
+   319→   319→// ============================================================
+   320→   320→// Section: Company GPS Coordinates
+   321→   321→// ============================================================
+   322→   322→
+   323→   323→function CompanyGPSSection() {
+   324→   324→  const [hqLat, setHqLat] = useState(-6.2088);
+   325→   325→  const [hqLng, setHqLng] = useState(106.8456);
+   326→   326→  const [hqRadius, setHqRadius] = useState(200);
+   327→   327→
+   328→   328→  return (
+   329→   329→    <Card className="border-teal-200 dark:border-teal-800">
+   330→   330→      <CardHeader>
+   331→   331→        <div className="flex items-center gap-2">
+   332→   332→          <div className="flex items-center justify-center size-9 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+   333→   333→            <Building2 className="size-5 text-teal-600 dark:text-teal-400" />
+   334→   334→          </div>
+   335→   335→          <div>
+   336→   336→            <CardTitle className="text-lg">Koordinat GPS Perusahaan</CardTitle>
+   337→   337→            <CardDescription>Lokasi pusat untuk geofencing</CardDescription>
+   338→   338→          </div>
+   339→   339→        </div>
+   340→   340→      </CardHeader>
+   341→   341→      <CardContent className="space-y-4">
+   342→   342→        <div className="rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/30 dark:bg-teal-950/20 p-4">
+   343→   343→          <div className="flex items-center gap-2 mb-3">
+   344→   344→            <Building2 className="size-4 text-teal-600 dark:text-teal-400" />
+   345→   345→            <span className="font-semibold text-sm">PT Cyber Blitz Nusantara HQ</span>
+   346→   346→            <Badge variant="outline" className="border-teal-300 text-teal-700 dark:border-teal-600 dark:text-teal-400">Primary</Badge>
+   347→   347→          </div>
+   348→   348→          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+   349→   349→            <div className="grid gap-2">
+   350→   350→              <Label htmlFor="hq-lat">Latitude</Label>
+   351→   351→              <Input
+   352→   352→                id="hq-lat"
+   353→   353→                type="number"
+   354→   354→                step="0.0001"
+   355→   355→                value={hqLat}
+   356→   356→                onChange={(e) => setHqLat(parseFloat(e.target.value) || 0)}
+   357→   357→                className="font-mono"
+   358→   358→              />
+   359→   359→            </div>
+   360→   360→            <div className="grid gap-2">
+   361→   361→              <Label htmlFor="hq-lng">Longitude</Label>
+   362→   362→              <Input
+   363→   363→                id="hq-lng"
+   364→   364→                type="number"
+   365→   365→                step="0.0001"
+   366→   366→                value={hqLng}
+   367→   367→                onChange={(e) => setHqLng(parseFloat(e.target.value) || 0)}
+   368→   368→                className="font-mono"
+   369→   369→              />
+   370→   370→            </div>
+   371→   371→            <div className="grid gap-2">
+   372→   372→              <Label htmlFor="hq-radius">Radius (meter)</Label>
+   373→   373→              <Input
+   374→   374→                id="hq-radius"
+   375→   375→                type="number"
+   376→   376→                value={hqRadius}
+   377→   377→                onChange={(e) => setHqRadius(parseInt(e.target.value) || 200)}
+   378→   378→              />
+   379→   379→            </div>
+   380→   380→          </div>
+   381→   381→        </div>
+   382→   382→        <Alert className="border-teal-200 dark:border-teal-800 bg-teal-50/20 dark:bg-teal-950/10">
+   383→   383→          <Info className="size-4 text-teal-600" />
+   384→   384→          <AlertDescription className="text-sm text-teal-700 dark:text-teal-300">
+   385→   385→            Radius default 200m menentukan area geofence. Karyawan WFO harus berada dalam radius ini saat check-in.
+   386→   386→          </AlertDescription>
+   387→   387→        </Alert>
+   388→   388→      </CardContent>
+   389→   389→    </Card>
+   390→   390→  );
+   391→   391→}
+   392→   392→
+   393→   393→// ============================================================
+   394→   394→// Section: Attendance Settings
+   395→   395→// ============================================================
+   396→   396→
+   397→   397→function AttendanceSettingsSection() {
+   398→   398→  const [settings, setSettings] = useState<AttendanceSettingsLocal>({
+   399→   399→    workStartTime: '08:00',
+   400→   400→    normalEnd: '08:30',
+   401→   401→    badEnd: '09:00',
+   402→   402→    dangerStart: '09:00',
+   403→   403→  });
+   404→   404→
+   405→   405→  const update = (key: keyof AttendanceSettingsLocal, value: string) => {
+   406→   406→    setSettings((prev) => ({ ...prev, [key]: value }));
+   407→   407→  };
+   408→   408→
+   409→   409→  const timeSlots = [
+   410→   410→    { key: 'workStartTime' as const, label: 'Jam Masuk Kerja', description: 'Waktu mulai kerja normal', color: 'emerald' },
+   411→   411→    { key: 'normalEnd' as const, label: 'Batas Normal', description: 'Check-in setelah ini = kategori Normal', color: 'teal' },
+   412→   412→    { key: 'badEnd' as const, label: 'Batas Terlambat', description: 'Check-in setelah ini = kategori Bad', color: 'amber' },
+   413→   413→    { key: 'dangerStart' as const, label: 'Batas Danger', description: 'Check-in setelah ini = kategori Danger', color: 'red' },
+   414→   414→  ];
+   415→   415→
+   416→   416→  const colorMap: Record<string, string> = {
+   417→   417→    emerald: 'border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30',
+   418→   418→    teal: 'border-teal-300 bg-teal-50 dark:border-teal-700 dark:bg-teal-950/30',
+   419→   419→    amber: 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30',
+   420→   420→    red: 'border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30',
+   421→   421→  };
+   422→   422→
+   423→   423→  const inputColorMap: Record<string, string> = {
+   424→   424→    emerald: 'focus-visible:ring-emerald-500',
+   425→   425→    teal: 'focus-visible:ring-teal-500',
+   426→   426→    amber: 'focus-visible:ring-amber-500',
+   427→   427→    red: 'focus-visible:ring-red-500',
+   428→   428→  };
+   429→   429→
+   430→   430→  return (
+   431→   431→    <Card className="border-emerald-200 dark:border-emerald-800">
+   432→   432→      <CardHeader>
+   433→   433→        <div className="flex items-center gap-2">
+   434→   434→          <div className="flex items-center justify-center size-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40">
+   435→   435→            <Clock className="size-5 text-emerald-600 dark:text-emerald-400" />
+   436→   436→          </div>
+   437→   437→          <div>
+   438→   438→            <CardTitle className="text-lg">Pengaturan Absensi</CardTitle>
+   439→   439→            <CardDescription>Konfigurasi waktu dan threshold keterlambatan</CardDescription>
+   440→   440→          </div>
+   441→   441→        </div>
+   442→   442→      </CardHeader>
+   443→   443→      <CardContent className="space-y-3">
+   444→   444→        {timeSlots.map((slot) => (
+   445→   445→          <div
+   446→   446→            key={slot.key}
+   447→   447→            className={`rounded-lg border p-4 ${colorMap[slot.color]}`}
+   448→   448→          >
+   449→   449→            <div className="flex items-center justify-between gap-4 flex-wrap">
+   450→   450→              <div>
+   451→   451→                <div className="font-semibold text-sm">{slot.label}</div>
+   452→   452→                <div className="text-xs text-muted-foreground">{slot.description}</div>
+   453→   453→              </div>
+   454→   454→              <Input
+   455→   455→                type="time"
+   456→   456→                value={settings[slot.key]}
+   457→   457→                onChange={(e) => update(slot.key, e.target.value)}
+   458→   458→                className={`w-32 font-mono text-center ${inputColorMap[slot.color]}`}
+   459→   459→              />
+   460→   460→            </div>
+   461→   461→          </div>
+   462→   462→        ))}
+   463→   463→        <Separator />
+   464→   464→        <div className="text-xs text-muted-foreground space-y-1">
+   465→   465→          <div className="flex items-center gap-2">
+   466→   466→            <CheckCircle2 className="size-3.5 text-emerald-500" />
+   467→   467→            <span><strong>Excellent:</strong> Check-in sebelum {settings.workStartTime}</span>
+   468→   468→          </div>
+   469→   469→          <div className="flex items-center gap-2">
+   470→   470→            <CheckCircle2 className="size-3.5 text-teal-500" />
+   471→   471→            <span><strong>Normal:</strong> {settings.workStartTime} – {settings.normalEnd}</span>
+   472→   472→          </div>
+   473→   473→          <div className="flex items-center gap-2">
+   474→   474→            <AlertTriangle className="size-3.5 text-amber-500" />
+   475→   475→            <span><strong>Bad:</strong> {settings.normalEnd} – {settings.badEnd}</span>
+   476→   476→          </div>
+   477→   477→          <div className="flex items-center gap-2">
+   478→   478→            <AlertTriangle className="size-3.5 text-red-500" />
+   479→   479→            <span><strong>Danger:</strong> Setelah {settings.dangerStart}</span>
+   480→   480→          </div>
+   481→   481→        </div>
+   482→   482→      </CardContent>
+   483→   483→    </Card>
+   484→   484→  );
+   485→   485→}
+   486→   486→
+   487→   487→// ============================================================
+   488→   488→// Section: System Configuration
+   489→   489→// ============================================================
+   490→   490→
+   491→   491→function SystemConfigSection() {
+   492→   492→  const [config, setConfig] = useState<SystemConfigLocal>({
+   493→   493→    wipLimitDefault: 3,
+   494→   494→    sprintDurationDefault: 14,
+   495→   495→    kpiWeightQuality: 25,
+   496→   496→    kpiWeightDelivery: 25,
+   497→   497→    kpiWeightCollaboration: 25,
+   498→   498→    kpiWeightAttendance: 25,
+   499→   499→    burnoutThresholdHigh: 50,
+   500→   500→    burnoutThresholdMedium: 35,
+   501→   501→  });
+   502→   502→
+   503→   503→  const update = <K extends keyof SystemConfigLocal>(key: K, value: number) => {
+   504→   504→    setConfig((prev) => ({ ...prev, [key]: value }));
+   505→   505→  };
+   506→   506→
+   507→   507→  return (
+   508→   508→    <Card className="border-teal-200 dark:border-teal-800">
+   509→   509→      <CardHeader>
+   510→   510→        <div className="flex items-center gap-2">
+   511→   511→          <div className="flex items-center justify-center size-9 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+   512→   512→            <Settings className="size-5 text-teal-600 dark:text-teal-400" />
+   513→   513→          </div>
+   514→   514→          <div>
+   515→   515→            <CardTitle className="text-lg">Konfigurasi Sistem</CardTitle>
+   516→   516→            <CardDescription>Parameter default untuk proyek dan KPI</CardDescription>
+   517→   517→          </div>
+   518→   518→        </div>
+   519→   519→      </CardHeader>
+   520→   520→      <CardContent className="space-y-6">
+   521→   521→        {/* Project Defaults */}
+   522→   522→        <div>
+   523→   523→          <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+   524→   524→            <Layers className="size-4 text-teal-600 dark:text-teal-400" />
+   525→   525→            Default Proyek
+   526→   526→          </h4>
+   527→   527→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   528→   528→            <div className="rounded-lg border border-teal-200 dark:border-teal-800 p-3 space-y-2">
+   529→   529→              <Label htmlFor="wip-limit" className="text-xs">WIP Limit Default (Kanban)</Label>
+   530→   530→              <Input
+   531→   531→                id="wip-limit"
+   532→   532→                type="number"
+   533→   533→                min={1}
+   534→   534→                max={10}
+   535→   535→                value={config.wipLimitDefault}
+   536→   536→                onChange={(e) => update('wipLimitDefault', parseInt(e.target.value) || 3)}
+   537→   537→              />
+   538→   538→              <p className="text-[11px] text-muted-foreground">Batasan Work In Progress untuk kolom Ready for QA</p>
+   539→   539→            </div>
+   540→   540→            <div className="rounded-lg border border-teal-200 dark:border-teal-800 p-3 space-y-2">
+   541→   541→              <Label htmlFor="sprint-dur" className="text-xs">Sprint Duration Default (Scrum)</Label>
+   542→   542→              <Input
+   543→   543→                id="sprint-dur"
+   544→   544→                type="number"
+   545→   545→                min={7}
+   546→   546→                max={30}
+   547→   547→                value={config.sprintDurationDefault}
+   548→   548→                onChange={(e) => update('sprintDurationDefault', parseInt(e.target.value) || 14)}
+   549→   549→              />
+   550→   550→              <p className="text-[11px] text-muted-foreground">Durasi sprint dalam hari</p>
+   551→   551→            </div>
+   552→   552→          </div>
+   553→   553→        </div>
+   554→   554→
+   555→   555→        <Separator />
+   556→   556→
+   557→   557→        {/* KPI Scoring Weights */}
+   558→   558→        <div>
+   559→   559→          <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+   560→   560→            <Target className="size-4 text-emerald-600 dark:text-emerald-400" />
+   561→   561→            Bobot Skor KPI
+   562→   562→          </h4>
+   563→   563→          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+   564→   564→            {([
+   565→   565→              { key: 'kpiWeightQuality' as const, label: 'Quality', color: 'emerald' },
+   566→   566→              { key: 'kpiWeightDelivery' as const, label: 'Delivery', color: 'teal' },
+   567→   567→              { key: 'kpiWeightCollaboration' as const, label: 'Collaboration', color: 'amber' },
+   568→   568→              { key: 'kpiWeightAttendance' as const, label: 'Attendance', color: 'sky' },
+   569→   569→            ]).map((w) => (
+   570→   570→              <div key={w.key} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-1">
+   571→   571→                <Label className="text-xs">{w.label}</Label>
+   572→   572→                <div className="flex items-center gap-1">
+   573→   573→                  <Input
+   574→   574→                    type="number"
+   575→   575→                    min={0}
+   576→   576→                    max={100}
+   577→   577→                    value={config[w.key]}
+   578→   578→                    onChange={(e) => update(w.key, parseInt(e.target.value) || 0)}
+   579→   579→                    className="font-mono text-center"
+   580→   580→                  />
+   581→   581→                  <span className="text-xs text-muted-foreground">%</span>
+   582→   582→                </div>
+   583→   583→              </div>
+   584→   584→            ))}
+   585→   585→          </div>
+   586→   586→          <div className="mt-2 text-xs text-muted-foreground">
+   587→   587→            Total: {config.kpiWeightQuality + config.kpiWeightDelivery + config.kpiWeightCollaboration + config.kpiWeightAttendance}%
+   588→   588→            {config.kpiWeightQuality + config.kpiWeightDelivery + config.kpiWeightCollaboration + config.kpiWeightAttendance !== 100 && (
+   589→   589→              <span className="text-amber-600 dark:text-amber-400 ml-1 font-medium">(harus 100%)</span>
+   590→   590→            )}
+   591→   591→          </div>
+   592→   592→        </div>
+   593→   593→
+   594→   594→        <Separator />
+   595→   595→
+   596→   596→        {/* Burnout Thresholds */}
+   597→   597→        <div>
+   598→   598→          <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+   599→   599→            <Flame className="size-4 text-red-500" />
+   600→   600→            Threshold Burnout
+   601→   601→          </h4>
+   602→   602→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+   603→   603→            <div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50/30 dark:bg-red-950/10 p-3 space-y-2">
+   604→   604→              <Label htmlFor="burnout-high" className="text-xs text-red-700 dark:text-red-300">High Risk Threshold</Label>
+   605→   605→              <Input
+   606→   606→                id="burnout-high"
+   607→   607→                type="number"
+   608→   608→                min={0}
+   609→   609→                max={100}
+   610→   610→                value={config.burnoutThresholdHigh}
+   611→   611→                onChange={(e) => update('burnoutThresholdHigh', parseInt(e.target.value) || 50)}
+   612→   612→              />
+   613→   613→              <p className="text-[11px] text-muted-foreground">Indeks burnout ≥ ini = risiko tinggi</p>
+   614→   614→            </div>
+   615→   615→            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/30 dark:bg-amber-950/10 p-3 space-y-2">
+   616→   616→              <Label htmlFor="burnout-med" className="text-xs text-amber-700 dark:text-amber-300">Medium Risk Threshold</Label>
+   617→   617→              <Input
+   618→   618→                id="burnout-med"
+   619→   619→                type="number"
+   620→   620→                min={0}
+   621→   621→                max={100}
+   622→   622→                value={config.burnoutThresholdMedium}
+   623→   623→                onChange={(e) => update('burnoutThresholdMedium', parseInt(e.target.value) || 35)}
+   624→   624→              />
+   625→   625→              <p className="text-[11px] text-muted-foreground">Indeks burnout ≥ ini = risiko sedang</p>
+   626→   626→            </div>
+   627→   627→          </div>
+   628→   628→        </div>
+   629→   629→      </CardContent>
+   630→   630→    </Card>
+   631→   631→  );
+   632→   632→}
+   633→   633→
+   634→   634→// ============================================================
+   635→   635→// Section: User Management
+   636→   636→// ============================================================
+   637→   637→
+   638→   638→function UserManagementSection() {
+   639→   639→  return (
+   640→   640→    <Card className="border-emerald-200 dark:border-emerald-800">
+   641→   641→      <CardHeader>
+   642→   642→        <div className="flex items-center gap-2">
+   643→   643→          <div className="flex items-center justify-center size-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40">
+   644→   644→            <Users className="size-5 text-emerald-600 dark:text-emerald-400" />
+   645→   645→          </div>
+   646→   646→          <div>
+   647→   647→            <CardTitle className="text-lg">Manajemen Pengguna</CardTitle>
+   648→   648→            <CardDescription>Daftar semua pengguna dan peran</CardDescription>
+   649→   649→          </div>
+   650→   650→        </div>
+   651→   651→      </CardHeader>
+   652→   652→      <CardContent className="space-y-4">
+   653→   653→        <Alert className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/20 dark:bg-emerald-950/10">
+   654→   654→          <Shield className="size-4 text-emerald-600" />
+   655→   655→          <AlertDescription className="text-sm text-emerald-700 dark:text-emerald-300">
+   656→   656→            Sistem secara permanen hanya memiliki 3 peran basis: <strong>HRD</strong>, <strong>Karyawan</strong>, dan <strong>Super Admin</strong>. Peran tidak dapat diubah.
+   657→   657→          </AlertDescription>
+   658→   658→        </Alert>
+   659→   659→        <div className="rounded-md border overflow-hidden">
+   660→   660→          <Table>
+   661→   661→            <TableHeader>
+   662→   662→              <TableRow className="bg-emerald-50/50 dark:bg-emerald-950/20">
+   663→   663→                <TableHead className="text-xs">Nama</TableHead>
+   664→   664→                <TableHead className="text-xs">Email</TableHead>
+   665→   665→                <TableHead className="text-xs">Posisi</TableHead>
+   666→   666→                <TableHead className="text-xs">Departemen</TableHead>
+   667→   667→                <TableHead className="text-xs">Peran</TableHead>
+   668→   668→                <TableHead className="text-xs">Team Lead</TableHead>
+   669→   669→              </TableRow>
+   670→   670→            </TableHeader>
+   671→   671→            <TableBody>
+   672→   672→              {mockUsers.map((user) => (
+   673→   673→                <TableRow key={user.id}>
+   674→   674→                  <TableCell className="text-sm font-medium">{user.name}</TableCell>
+   675→   675→                  <TableCell className="text-sm text-muted-foreground font-mono text-xs">{user.email}</TableCell>
+   676→   676→                  <TableCell className="text-sm">{user.position}</TableCell>
+   677→   677→                  <TableCell className="text-sm text-muted-foreground">{user.department}</TableCell>
+   678→   678→                  <TableCell>
+   679→   679→                    <Badge variant="outline" className={`text-[11px] ${roleBadgeClass[user.role]}`}>
+   680→   680→                      {roleLabels[user.role]}
+   681→   681→                    </Badge>
+   682→   682→                  </TableCell>
+   683→   683→                  <TableCell>
+   684→   684→                    {user.isTeamLead ? (
+   685→   685→                      <Badge className="bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700 text-[11px]">
+   686→   686→                        <CheckCircle2 className="size-3 mr-1" /> Lead
+   687→   687→                      </Badge>
+   688→   688→                    ) : (
+   689→   689→                      <span className="text-xs text-muted-foreground">—</span>
+   690→   690→                    )}
+   691→   691→                  </TableCell>
+   692→   692→                </TableRow>
+   693→   693→              ))}
+   694→   694→            </TableBody>
+   695→   695→          </Table>
+   696→   696→        </div>
+   697→   697→        <div className="text-xs text-muted-foreground">
+   698→   698→          Total: {mockUsers.length} pengguna · {mockUsers.filter((u) => u.role === 'hrd').length} HRD · {mockUsers.filter((u) => u.role === 'karyawan').length} Karyawan · {mockUsers.filter((u) => u.role === 'super_admin').length} Super Admin
+   699→   699→        </div>
+   700→   700→      </CardContent>
+   701→   701→    </Card>
+   702→   702→  );
+   703→   703→}
+   704→   704→
+   705→   705→// ============================================================
+   706→   706→// Section: System Info
+   707→   707→// ============================================================
+   708→   708→
+   709→   709→function SystemInfoSection() {
+   710→   710→  return (
+   711→   711→    <Card className="border-teal-200 dark:border-teal-800">
+   712→   712→      <CardHeader>
+   713→   713→        <div className="flex items-center gap-2">
+   714→   714→          <div className="flex items-center justify-center size-9 rounded-lg bg-teal-100 dark:bg-teal-900/40">
+   715→   715→            <Server className="size-5 text-teal-600 dark:text-teal-400" />
+   716→   716→          </div>
+   717→   717→          <div>
+   718→   718→            <CardTitle className="text-lg">Informasi Sistem</CardTitle>
+   719→   719→            <CardDescription>Arsitektur dan versi HRIS</CardDescription>
+   720→   720→          </div>
+   721→   721→        </div>
+   722→   722→      </CardHeader>
+   723→   723→      <CardContent className="space-y-4">
+   724→   724→        {/* Decoupled Architecture */}
+   725→   725→        <div className="rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/30 dark:bg-teal-950/20 p-4 space-y-3">
+   726→   726→          <div className="flex items-center gap-2">
+   727→   727→            <Code2 className="size-5 text-teal-600 dark:text-teal-400" />
+   728→   728→            <h4 className="font-semibold text-sm">Arsitektur Decoupled</h4>
+   729→   729→          </div>
+   730→   730→          <p className="text-sm text-muted-foreground">
+   731→   731→            HRIS menggunakan arsitektur decoupled (terpisah) antara Frontend dan Backend.
+   732→   732→            Kedua layer bekerja secara independen dan berkomunikasi melalui REST API.
+   733→   733→          </p>
+   734→   734→          <div className="space-y-2">
+   735→   735→            <div className="flex items-start gap-2 text-sm">
+   736→   736→              <GitBranch className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+   737→   737→              <span>
+   738→   738→                <strong className="text-emerald-700 dark:text-emerald-300">HRIS tidak menyimpan source code</strong> — repositori kode disimpan di GitHub/GitLab secara terpisah.
+   739→   739→              </span>
+   740→   740→            </div>
+   741→   741→            <div className="flex items-start gap-2 text-sm">
+   742→   742→              <GitBranch className="size-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+   743→   743→              <span>
+   744→   744→                <strong className="text-teal-700 dark:text-teal-300">API-First:</strong> Tim Frontend dan Backend bekerja paralel menggunakan Kontrak API (OpenAPI/Swagger).
+   745→   745→              </span>
+   746→   746→            </div>
+   747→   747→          </div>
+   748→   748→        </div>
+   749→   749→
+   750→   750→        <Separator />
+   751→   751→
+   752→   752→        {/* Version Info */}
+   753→   753→        <div>
+   754→   754→          <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+   755→   755→            <Info className="size-4 text-teal-600 dark:text-teal-400" />
+   756→   756→            Versi Sistem
+   757→   757→          </h4>
+   758→   758→          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   759→   759→            {[
+   760→   760→              { label: 'HRIS Version', value: '2.1.0', icon: '📦' },
+   761→   761→              { label: 'API Version', value: 'v2.1', icon: '🔗' },
+   762→   762→              { label: 'Frontend', value: 'Next.js 16', icon: '⚡' },
+   763→   763→              { label: 'Database', value: 'SQLite (Prisma)', icon: '🗄️' },
+   764→   764→              { label: 'UI Library', value: 'shadcn/ui', icon: '🎨' },
+   765→   765→              { label: 'Authentication', value: 'NextAuth.js v4', icon: '🔐' },
+   766→   766→            ].map((item) => (
+   767→   767→              <div
+   768→   768→                key={item.label}
+   769→   769→                className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 flex items-center gap-3"
+   770→   770→              >
+   771→   771→                <span className="text-lg" role="img" aria-label={item.label}>{item.icon}</span>
+   772→   772→                <div>
+   773→   773→                  <div className="text-[11px] text-muted-foreground uppercase tracking-wider">{item.label}</div>
+   774→   774→                  <div className="text-sm font-semibold">{item.value}</div>
+   775→   775→                </div>
+   776→   776→              </div>
+   777→   777→            ))}
+   778→   778→          </div>
+   779→   779→        </div>
+   780→   780→      </CardContent>
+   781→   781→    </Card>
+   782→   782→  );
+   783→   783→}
+   784→   784→
+   785→   785→// ============================================================
+   786→   786→// Main: SettingsModule
+   787→   787→// ============================================================
+   788→   788→
+   789→   789→export function SettingsModule() {
+   790→   790→  const { currentUser } = useAppStore();
+   791→   791→
+   792→   792→  // Access control: only Super Admin
+   793→   793→  if (!currentUser || currentUser.role !== 'super_admin') {
+   794→   794→    return <AccessDenied />;
+   795→   795→  }
+   796→   796→
+   797→   797→  return (
+   798→   798→    <div className="space-y-6 p-1">
+   799→   799→      {/* Header */}
+   800→   800→      <div className="flex items-center gap-3">
+   801→   801→        <div className="flex items-center justify-center size-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg">
+   802→   802→          <Settings className="size-5 text-white" />
+   803→   803→        </div>
+   804→   804→        <div>
+   805→   805→          <h1 className="text-2xl font-bold text-emerald-900 dark:text-emerald-100">Pengaturan Sistem</h1>
+   806→   806→          <p className="text-sm text-muted-foreground">Konfigurasi dan administrasi HRIS</p>
+   807→   807→        </div>
+   808→   808→        <Badge className="ml-auto bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700">
+   809→   809→          <Shield className="size-3 mr-1" /> Super Admin
+   810→   810→        </Badge>
+   811→   811→      </div>
+   812→   812→
+   813→   813→      {/* Sections Grid */}
+   814→   814→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+   815→   815→        {/* Left Column */}
+   816→   816→        <div className="space-y-6">
+   817→   817→          <GeofenceSection />
+   818→   818→          <CompanyGPSSection />
+   819→   819→          <AttendanceSettingsSection />
+   820→   820→        </div>
+   821→   821→
+   822→   822→        {/* Right Column */}
+   823→   823→        <div className="space-y-6">
+   824→   824→          <SystemConfigSection />
+   825→   825→          <UserManagementSection />
+   826→   826→          <SystemInfoSection />
+   827→   827→        </div>
+   828→   828→      </div>
+   829→   829→    </div>
+   830→   830→  );
+   831→   831→}
+   832→   832→

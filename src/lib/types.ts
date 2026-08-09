@@ -1,15 +1,17 @@
 // ============================================================
-// HRIS PT Cyber Blitz Nusantara - Type Definitions
+// HRIS PT Cyber Blitz Nusantara - Type Definitions v2
 // ============================================================
 
 // --- Role & Auth ---
-export type UserRole = 'hrd' | 'karyawan' | 'super_admin';
+export type UserRole = 'direktur' | 'hrd' | 'karyawan' | 'super_admin';
+export type KaryawanSubRole = 'backend_developer' | 'frontend_developer' | 'qa' | 'technical_leader' | 'ui_ux_designer' | 'devops';
 
 export interface User {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  subRole?: KaryawanSubRole;
   avatar?: string;
   position?: string;
   department?: string;
@@ -57,6 +59,18 @@ export interface Project {
   currentSprint?: number;
   sprintDuration?: number;
   wipLimit?: number;
+  // KPI Weight Locking (Project-Level)
+  kpiWeights: KPIWeights;
+  kpiWeightsLocked: boolean;
+  bonusCap: number; // max bonus points
+}
+
+// --- KPI Weights (Project-Level Locking) ---
+export interface KPIWeights {
+  quality: number;    // W_Quality (0-1)
+  speed: number;      // W_Speed (0-1)
+  discipline: number; // W_Discipline (0-1)
+  // Must sum to 1.0
 }
 
 // --- Sprints (Scrum) ---
@@ -74,6 +88,7 @@ export interface Sprint {
 export type TicketStatus = 'todo' | 'in_progress' | 'ready_for_qa' | 'in_review' | 'done' | 'blocked';
 export type TicketPriority = 'low' | 'medium' | 'high' | 'critical';
 export type TicketType = 'feature' | 'bug' | 'technical_debt' | 'change_request';
+export type TicketLabel = 'frontend' | 'backend' | 'ui_ux' | 'technical_debt' | 'qa';
 
 export interface Ticket {
   id: string;
@@ -84,11 +99,14 @@ export interface Ticket {
   status: TicketStatus;
   priority: TicketPriority;
   type: TicketType;
+  labels: TicketLabel[];       // Auto-labeling: Frontend, Backend, UI/UX, Technical Debt
   assigneeId: string;
   assigneeName: string;
   coAssigneeId?: string;
   coAssigneeName?: string;
   reporterId?: string;
+  reporterName?: string;       // Who created the ticket
+  isSelfAssigned?: boolean;    // Pull System: true if developer pulled it themselves
   stagingUrl?: string;
   cycleTimeStart?: string;
   cycleTimeEnd?: string;
@@ -98,6 +116,7 @@ export interface Ticket {
   testPassRate?: number;
   isCarryover?: boolean;
   isChangeRequest?: boolean;
+  slaHours?: number;           // Service Level Agreement in hours
   createdAt: string;
   updatedAt: string;
 }
@@ -117,10 +136,17 @@ export interface KPIRecord {
   burnoutIndex: number;
   carryoverCount: number;
   bugCount: number;
+  // Project-specific weighted scores
+  weightedQuality?: number;
+  weightedSpeed?: number;
+  weightedDiscipline?: number;
+  projectId?: string;
+  projectName?: string;
 }
 
 // --- Double Job ---
 export type DoubleJobStatus = 'requested' | 'approved' | 'active' | 'completed' | 'rejected';
+export type DoubleJobType = 'developer' | 'qa';  // NEW: QA can also be double-jobbed
 
 export interface DoubleJob {
   id: string;
@@ -131,6 +157,7 @@ export interface DoubleJob {
   targetProjectId: string;
   targetProjectName: string;
   status: DoubleJobStatus;
+  type: DoubleJobType;        // developer or QA double job
   approvedById?: string;
   approvedByName?: string;
   kpiBonusPoints: number;
@@ -150,7 +177,7 @@ export interface IdleRecord {
 
 // --- Exception/Handover ---
 export type HandoverType = 'co_assignee' | 'double_job' | 'force_reassign';
-export type HandoverTrigger = 'illness' | 'emergency' | 'blocker' | 'long_absence' | 'resignation';
+export type HandoverTrigger = 'illness' | 'emergency' | 'blocker' | 'long_absence' | 'resignation' | 'qa_overload';
 
 export interface HandoverRecord {
   id: string;
@@ -196,4 +223,14 @@ export interface BurnoutAlert {
   doubleJobCount: number;
   riskLevel: 'low' | 'medium' | 'high' | 'critical';
   recommendedAction: string;
+}
+
+// --- Project History (for done projects) ---
+export interface ProjectHistory {
+  projectId: string;
+  projectName: string;
+  completedAt: string;
+  teamLeadId: string;
+  teamLeadName: string;
+  finalKPIAverages: number;
 }
