@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/lib/store';
 import { mockAttendance, mockUsers, mockGeofences } from '@/lib/mock-data';
 import type { AttendanceRecord, AttendanceCategory, WorkMode, UserRole } from '@/lib/types';
+import { ATTENDANCE_KPI_DELTA } from '@/lib/types';
 import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
 } from '@/components/ui/card';
@@ -98,14 +99,34 @@ function isWithinGeofence(lat: number, lng: number): boolean {
 }
 
 // ============================================================
-// Category Badge
+// Category Badge (with KPI Impact)
 // ============================================================
 
-function CategoryBadge({ category }: { category: AttendanceCategory }) {
+// Format KPI delta with sign prefix
+function formatKPIDelta(delta: number): string {
+  if (delta > 0) return `+${delta}`;
+  return `${delta}`;
+}
+
+// Get color class for KPI delta
+function getKPIDeltaColor(delta: number): string {
+  if (delta > 0) return 'text-emerald-600 dark:text-emerald-400';
+  if (delta === 0) return 'text-gray-500 dark:text-gray-400';
+  if (delta >= -10) return 'text-amber-600 dark:text-amber-400';
+  return 'text-red-600 dark:text-red-400';
+}
+
+function CategoryBadge({ category, showKPIImpact = false }: { category: AttendanceCategory; showKPIImpact?: boolean }) {
   const cfg = CATEGORY_CONFIG[category];
+  const delta = ATTENDANCE_KPI_DELTA[category];
   return (
-    <span className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold ${cfg.bgClass} ${cfg.textClass}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 text-xs font-semibold ${cfg.bgClass} ${cfg.textClass}`}>
       {cfg.label}
+      {showKPIImpact && (
+        <span className={`font-mono font-bold ${getKPIDeltaColor(delta)}`}>
+          ({formatKPIDelta(delta)} KPI)
+        </span>
+      )}
     </span>
   );
 }
@@ -170,6 +191,7 @@ function LateReasonDialog({
           <DialogDescription>
             Anda melakukan check-in pada <span className="font-mono font-semibold">{checkInTime}</span> dengan kategori{' '}
             <span className={`font-semibold ${cfg.textClass}`}>{cfg.label}</span>.
+            {' '}Dampak KPI: <span className={`font-mono font-bold ${getKPIDeltaColor(ATTENDANCE_KPI_DELTA[category])}`}>{formatKPIDelta(ATTENDANCE_KPI_DELTA[category])}</span>.
             Silakan berikan alasan keterlambatan Anda.
           </DialogDescription>
         </DialogHeader>
@@ -513,6 +535,38 @@ function AttendanceSummaryCards({ records }: { records: AttendanceRecord[] }) {
         })}
       </div>
 
+      {/* KPI Delta Summary */}
+      {total > 0 && (
+        <Card className="py-3 border-amber-200/60 dark:border-amber-800/40">
+          <CardContent className="px-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-amber-700 dark:text-amber-400">&Delta; Attendance &rarr; KPI</p>
+                <p className="text-[10px] text-muted-foreground">
+                  Excellent +5 | Normal 0 | Bad -10 | Danger -20
+                </p>
+              </div>
+              <div className="text-right">
+                <p className={`text-lg font-bold font-mono ${getKPIDeltaColor(
+                  counts.excellent * ATTENDANCE_KPI_DELTA.excellent +
+                  counts.normal * ATTENDANCE_KPI_DELTA.normal +
+                  counts.bad * ATTENDANCE_KPI_DELTA.bad +
+                  counts.danger * ATTENDANCE_KPI_DELTA.danger
+                )}`}>
+                  {formatKPIDelta(
+                    counts.excellent * ATTENDANCE_KPI_DELTA.excellent +
+                    counts.normal * ATTENDANCE_KPI_DELTA.normal +
+                    counts.bad * ATTENDANCE_KPI_DELTA.bad +
+                    counts.danger * ATTENDANCE_KPI_DELTA.danger
+                  )} KPI
+                </p>
+                <p className="text-[10px] text-muted-foreground">Total hari ini</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Work Mode Distribution */}
       <Card className="py-4">
         <CardHeader className="pb-2">
@@ -671,7 +725,7 @@ function AttendanceHistoryTable({
                     )}
                     <TableCell className="text-xs font-mono font-semibold">{record.checkIn}</TableCell>
                     <TableCell>
-                      <CategoryBadge category={record.category} />
+                      <CategoryBadge category={record.category} showKPIImpact />
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-[10px]">

@@ -1,0 +1,840 @@
+     1→     1→'use client';
+     2→     2→
+     3→     3→import { useState, useEffect, useCallback, useMemo } from 'react';
+     4→     4→import { useAppStore } from '@/lib/store';
+     5→     5→import { mockAttendance, mockUsers, mockGeofences } from '@/lib/mock-data';
+     6→     6→import type { AttendanceRecord, AttendanceCategory, WorkMode, UserRole } from '@/lib/types';
+     7→     7→import {
+     8→     8→  Card, CardContent, CardHeader, CardTitle, CardDescription,
+     9→     9→} from '@/components/ui/card';
+    10→    10→import { Button } from '@/components/ui/button';
+    11→    11→import { Badge } from '@/components/ui/badge';
+    12→    12→import {
+    13→    13→  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+    14→    14→} from '@/components/ui/table';
+    15→    15→import {
+    16→    16→  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    17→    17→} from '@/components/ui/dialog';
+    18→    18→import { Input } from '@/components/ui/input';
+    19→    19→import { Textarea } from '@/components/ui/textarea';
+    20→    20→import { Label } from '@/components/ui/label';
+    21→    21→import {
+    22→    22→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    23→    23→} from '@/components/ui/select';
+    24→    24→import {
+    25→    25→  MapPin, Clock, AlertTriangle, CheckCircle, Navigation, Shield,
+    26→    26→  Users, Building2, Plane, Wifi, Loader2,
+    27→    27→} from 'lucide-react';
+    28→    28→
+    29→    29→// ============================================================
+    30→    30→// Helpers
+    31→    31→// ============================================================
+    32→    32→
+    33→    33→const CATEGORY_CONFIG: Record<AttendanceCategory, { label: string; color: string; bgClass: string; textClass: string }> = {
+    34→    34→  excellent: { label: 'Excellent', color: 'emerald', bgClass: 'bg-emerald-100 dark:bg-emerald-900/30', textClass: 'text-emerald-700 dark:text-emerald-300' },
+    35→    35→  normal: { label: 'Normal', color: 'teal', bgClass: 'bg-teal-100 dark:bg-teal-900/30', textClass: 'text-teal-700 dark:text-teal-300' },
+    36→    36→  bad: { label: 'Bad', color: 'amber', bgClass: 'bg-amber-100 dark:bg-amber-900/30', textClass: 'text-amber-700 dark:text-amber-300' },
+    37→    37→  danger: { label: 'Danger', color: 'red', bgClass: 'bg-red-100 dark:bg-red-900/30', textClass: 'text-red-700 dark:text-red-300' },
+    38→    38→};
+    39→    39→
+    40→    40→const WORK_MODE_CONFIG: Record<WorkMode, { label: string; icon: React.ComponentType<{ className?: string }>; description: string }> = {
+    41→    41→  wfo: { label: 'WFO', icon: Building2, description: 'Work From Office' },
+    42→    42→  wfa: { label: 'WFA', icon: Wifi, description: 'Work From Anywhere' },
+    43→    43→  sppd: { label: 'SPPD', icon: Plane, description: 'Perjalanan Dinas' },
+    44→    44→};
+    45→    45→
+    46→    46→function getCategoryForTime(timeStr: string): AttendanceCategory {
+    47→    47→  const [h, m] = timeStr.split(':').map(Number);
+    48→    48→  const minutes = h * 60 + m;
+    49→    49→  if (minutes < 480) return 'excellent';  // < 08:00
+    50→    50→  if (minutes <= 510) return 'normal';    // 08:00 - 08:30
+    51→    51→  if (minutes <= 540) return 'bad';       // 08:30 - 09:00
+    52→    52→  return 'danger';                         // > 09:00
+    53→    53→}
+    54→    54→
+    55→    55→function formatTime(date: Date): string {
+    56→    56→  return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    57→    57→}
+    58→    58→
+    59→    59→function formatDate(dateStr: string): string {
+    60→    60→  const d = new Date(dateStr + 'T00:00:00');
+    61→    61→  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    62→    62→}
+    63→    63→
+    64→    64→function getTodayStr(): string {
+    65→    65→  const d = new Date();
+    66→    66→  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    67→    67→}
+    68→    68→
+    69→    69→// Simulate GPS coordinates (Jakarta area with small variance)
+    70→    70→function simulateGPS(workMode: WorkMode): { lat: number; lng: number } {
+    71→    71→  if (workMode === 'wfo') {
+    72→    72→    // Near office HQ
+    73→    73→    return { lat: -6.2088 + (Math.random() - 0.5) * 0.002, lng: 106.8456 + (Math.random() - 0.5) * 0.002 };
+    74→    74→  }
+    75→    75→  if (workMode === 'sppd') {
+    76→    76→    // Surabaya area
+    77→    77→    return { lat: -7.2575 + (Math.random() - 0.5) * 0.01, lng: 112.7521 + (Math.random() - 0.5) * 0.01 };
+    78→    78→  }
+    79→    79→  // WFA - random Indonesian city area
+    80→    80→  return { lat: -6.2 + (Math.random() - 0.5) * 0.5, lng: 106.8 + (Math.random() - 0.5) * 0.5 };
+    81→    81→}
+    82→    82→
+    83→    83→// Check if GPS is within any active geofence
+    84→    84→function isWithinGeofence(lat: number, lng: number): boolean {
+    85→    85→  for (const gf of mockGeofences) {
+    86→    86→    if (!gf.isActive) continue;
+    87→    87→    const R = 6371000;
+    88→    88→    const dLat = ((lat - gf.latitude) * Math.PI) / 180;
+    89→    89→    const dLng = ((lng - gf.longitude) * Math.PI) / 180;
+    90→    90→    const a =
+    91→    91→      Math.sin(dLat / 2) ** 2 +
+    92→    92→      Math.cos((gf.latitude * Math.PI) / 180) * Math.cos((lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+    93→    93→    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    94→    94→    const dist = R * c;
+    95→    95→    if (dist <= gf.radiusMeters) return true;
+    96→    96→  }
+    97→    97→  return false;
+    98→    98→}
+    99→    99→
+   100→   100→// ============================================================
+   101→   101→// Category Badge
+   102→   102→// ============================================================
+   103→   103→
+   104→   104→function CategoryBadge({ category }: { category: AttendanceCategory }) {
+   105→   105→  const cfg = CATEGORY_CONFIG[category];
+   106→   106→  return (
+   107→   107→    <span className={`inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-semibold ${cfg.bgClass} ${cfg.textClass}`}>
+   108→   108→      {cfg.label}
+   109→   109→    </span>
+   110→   110→  );
+   111→   111→}
+   112→   112→
+   113→   113→// ============================================================
+   114→   114→// Live Clock
+   115→   115→// ============================================================
+   116→   116→
+   117→   117→function LiveClock() {
+   118→   118→  const [now, setNow] = useState(new Date());
+   119→   119→
+   120→   120→  useEffect(() => {
+   121→   121→    const interval = setInterval(() => setNow(new Date()), 1000);
+   122→   122→    return () => clearInterval(interval);
+   123→   123→  }, []);
+   124→   124→
+   125→   125→  return (
+   126→   126→    <div className="flex items-center gap-2">
+   127→   127→      <Clock className="size-5 text-emerald-600 dark:text-emerald-400" />
+   128→   128→      <span className="text-2xl font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+   129→   129→        {formatTime(now)}
+   130→   130→      </span>
+   131→   131→    </div>
+   132→   132→  );
+   133→   133→}
+   134→   134→
+   135→   135→// ============================================================
+   136→   136→// Late Reason Dialog
+   137→   137→// ============================================================
+   138→   138→
+   139→   139→function LateReasonDialog({
+   140→   140→  open,
+   141→   141→  onOpenChange,
+   142→   142→  category,
+   143→   143→  checkInTime,
+   144→   144→  onConfirm,
+   145→   145→}: {
+   146→   146→  open: boolean;
+   147→   147→  onOpenChange: (open: boolean) => void;
+   148→   148→  category: AttendanceCategory;
+   149→   149→  checkInTime: string;
+   150→   150→  onConfirm: (reason: string) => void;
+   151→   151→}) {
+   152→   152→  const [reason, setReason] = useState('');
+   153→   153→  const cfg = CATEGORY_CONFIG[category];
+   154→   154→
+   155→   155→  const handleSubmit = () => {
+   156→   156→    if (reason.trim().length >= 5) {
+   157→   157→      onConfirm(reason.trim());
+   158→   158→      setReason('');
+   159→   159→    }
+   160→   160→  };
+   161→   161→
+   162→   162→  return (
+   163→   163→    <Dialog open={open} onOpenChange={onOpenChange}>
+   164→   164→      <DialogContent className="sm:max-w-md">
+   165→   165→        <DialogHeader>
+   166→   166→          <DialogTitle className="flex items-center gap-2">
+   167→   167→            <AlertTriangle className="size-5 text-amber-500" />
+   168→   168→            Kehadiran Terlambat
+   169→   169→          </DialogTitle>
+   170→   170→          <DialogDescription>
+   171→   171→            Anda melakukan check-in pada <span className="font-mono font-semibold">{checkInTime}</span> dengan kategori{' '}
+   172→   172→            <span className={`font-semibold ${cfg.textClass}`}>{cfg.label}</span>.
+   173→   173→            Silakan berikan alasan keterlambatan Anda.
+   174→   174→          </DialogDescription>
+   175→   175→        </DialogHeader>
+   176→   176→        <div className="space-y-3">
+   177→   177→          <Label htmlFor="late-reason">Alasan Keterlambatan <span className="text-red-500">*</span></Label>
+   178→   178→          <Textarea
+   179→   179→            id="late-reason"
+   180→   180→            placeholder="Contoh: Macet parah di jalan tol, kendaraan mogok..."
+   181→   181→            value={reason}
+   182→   182→            onChange={(e) => setReason(e.target.value)}
+   183→   183→            rows={3}
+   184→   184→            className="resize-none"
+   185→   185→          />
+   186→   186→          <p className="text-xs text-muted-foreground">
+   187→   187→            Minimal 5 karakter. Alasan ini akan dicatat sebagai audit trail.
+   188→   188→          </p>
+   189→   189→        </div>
+   190→   190→        <DialogFooter>
+   191→   191→          <Button variant="outline" onClick={() => onOpenChange(false)}>
+   192→   192→            Batal
+   193→   193→          </Button>
+   194→   194→          <Button
+   195→   195→            onClick={handleSubmit}
+   196→   196→            disabled={reason.trim().length < 5}
+   197→   197→            className="bg-amber-600 hover:bg-amber-700 text-white"
+   198→   198→          >
+   199→   199→            Konfirmasi Check-In
+   200→   200→          </Button>
+   201→   201→        </DialogFooter>
+   202→   202→      </DialogContent>
+   203→   203→    </Dialog>
+   204→   204→  );
+   205→   205→}
+   206→   206→
+   207→   207→// ============================================================
+   208→   208→// Check-In Panel (for Karyawan)
+   209→   209→// ============================================================
+   210→   210→
+   211→   211→function CheckInPanel({
+   212→   212→  onCheckIn,
+   213→   213→  hasCheckedInToday,
+   214→   214→}: {
+   215→   215→  onCheckIn: (record: AttendanceRecord) => void;
+   216→   216→  hasCheckedInToday: boolean;
+   217→   217→}) {
+   218→   218→  const [workMode, setWorkMode] = useState<WorkMode>('wfo');
+   219→   219→  const [gps, setGps] = useState(() => simulateGPS('wfo'));
+   220→   220→  const [geofenceOk, setGeofenceOk] = useState(true);
+   221→   221→  const [lateDialogOpen, setLateDialogOpen] = useState(false);
+   222→   222→  const [pendingCategory, setPendingCategory] = useState<AttendanceCategory>('normal');
+   223→   223→  const [pendingTime, setPendingTime] = useState('');
+   224→   224→  const [checking, setChecking] = useState(false);
+   225→   225→  const [sppdEta, setSppdEta] = useState<number | null>(null);
+   226→   226→
+   227→   227→  // Handle work mode change: update mode + GPS + geofence in one handler
+   228→   228→  const handleWorkModeChange = useCallback((wm: WorkMode) => {
+   229→   229→    setWorkMode(wm);
+   230→   230→    const newGps = simulateGPS(wm);
+   231→   231→    setGps(newGps);
+   232→   232→    if (wm === 'wfo') {
+   233→   233→      setGeofenceOk(isWithinGeofence(newGps.lat, newGps.lng));
+   234→   234→    } else {
+   235→   235→      setGeofenceOk(true);
+   236→   236→    }
+   237→   237→    if (wm === 'sppd') {
+   238→   238→      setSppdEta(Math.floor(Math.random() * 120) + 15);
+   239→   239→    } else {
+   240→   240→      setSppdEta(null);
+   241→   241→    }
+   242→   242→  }, []);
+   243→   243→
+   244→   244→  const handleCheckIn = useCallback(() => {
+   245→   245→    if (hasCheckedInToday) return;
+   246→   246→    setChecking(true);
+   247→   247→
+   248→   248→    const now = new Date();
+   249→   249→    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+   250→   250→    const category = getCategoryForTime(timeStr);
+   251→   251→
+   252→   252→    // If Bad or Danger, show dialog
+   253→   253→    if (category === 'bad' || category === 'danger') {
+   254→   254→      setPendingCategory(category);
+   255→   255→      setPendingTime(timeStr);
+   256→   256→      setLateDialogOpen(true);
+   257→   257→      setChecking(false);
+   258→   258→      return;
+   259→   259→    }
+   260→   260→
+   261→   261→    // For WFO, check geofence
+   262→   262→    if (workMode === 'wfo' && !geofenceOk) {
+   263→   263→      setChecking(false);
+   264→   264→      return;
+   265→   265→    }
+   266→   266→
+   267→   267→    // Build record
+   268→   268→    const record: AttendanceRecord = {
+   269→   269→      id: `a_${Date.now()}`,
+   270→   270→      userId: '',
+   271→   271→      date: getTodayStr(),
+   272→   272→      checkIn: timeStr,
+   273→   273→      category,
+   274→   274→      workMode,
+   275→   275→      latitude: gps.lat,
+   276→   276→      longitude: gps.lng,
+   277→   277→      isWithinGeofence: workMode === 'wfo' ? geofenceOk : undefined,
+   278→   278→      ...(workMode === 'sppd' && sppdEta ? { sppdEta, sppdOrigin: 'Surabaya' } : {}),
+   279→   279→    };
+   280→   280→
+   281→   281→    setTimeout(() => {
+   282→   282→      onCheckIn(record);
+   283→   283→      setChecking(false);
+   284→   284→    }, 600);
+   285→   285→  }, [hasCheckedInToday, workMode, geofenceOk, gps, sppdEta, onCheckIn]);
+   286→   286→
+   287→   287→  const handleLateConfirm = useCallback((reason: string) => {
+   288→   288→    const now = new Date();
+   289→   289→    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+   290→   290→
+   291→   291→    const record: AttendanceRecord = {
+   292→   292→      id: `a_${Date.now()}`,
+   293→   293→      userId: '',
+   294→   294→      date: getTodayStr(),
+   295→   295→      checkIn: timeStr,
+   296→   296→      category: pendingCategory,
+   297→   297→      workMode,
+   298→   298→      latitude: gps.lat,
+   299→   299→      longitude: gps.lng,
+   300→   300→      isWithinGeofence: workMode === 'wfo' ? geofenceOk : undefined,
+   301→   301→      lateReason: reason,
+   302→   302→      ...(workMode === 'sppd' && sppdEta ? { sppdEta, sppdOrigin: 'Surabaya' } : {}),
+   303→   303→    };
+   304→   304→
+   305→   305→    setLateDialogOpen(false);
+   306→   306→    setChecking(true);
+   307→   307→    setTimeout(() => {
+   308→   308→      onCheckIn(record);
+   309→   309→      setChecking(false);
+   310→   310→    }, 600);
+   311→   311→  }, [pendingCategory, workMode, gps, geofenceOk, sppdEta, onCheckIn]);
+   312→   312→
+   313→   313→  const wmConfig = WORK_MODE_CONFIG[workMode];
+   314→   314→
+   315→   315→  return (
+   316→   316→    <>
+   317→   317→      <Card className="border-emerald-200 dark:border-emerald-800/40 bg-gradient-to-br from-emerald-50/50 to-teal-50/30 dark:from-emerald-950/20 dark:to-teal-950/10">
+   318→   318→        <CardHeader>
+   319→   319→          <CardTitle className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
+   320→   320→            <MapPin className="size-5" />
+   321→   321→            Check-In Kehadiran
+   322→   322→          </CardTitle>
+   323→   323→          <CardDescription>Lakukan check-in kehadiran harian Anda</CardDescription>
+   324→   324→        </CardHeader>
+   325→   325→        <CardContent className="space-y-5">
+   326→   326→          {/* Live Clock */}
+   327→   327→          <div className="rounded-lg bg-white/60 dark:bg-black/20 p-4 flex items-center justify-between">
+   328→   328→            <div>
+   329→   329→              <p className="text-xs font-medium text-muted-foreground mb-1">Waktu Sekarang</p>
+   330→   330→              <LiveClock />
+   331→   331→            </div>
+   332→   332→            <div className="text-right">
+   333→   333→              <p className="text-xs font-medium text-muted-foreground mb-1">Tanggal</p>
+   334→   334→              <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+   335→   335→                {new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+   336→   336→              </p>
+   337→   337→            </div>
+   338→   338→          </div>
+   339→   339→
+   340→   340→          {/* Work Mode Selector */}
+   341→   341→          <div className="space-y-2">
+   342→   342→            <Label className="text-sm font-medium">Mode Kerja</Label>
+   343→   343→            <div className="grid grid-cols-3 gap-2">
+   344→   344→              {(Object.keys(WORK_MODE_CONFIG) as WorkMode[]).map((wm) => {
+   345→   345→                const cfg = WORK_MODE_CONFIG[wm];
+   346→   346→                const Icon = cfg.icon;
+   347→   347→                const isActive = workMode === wm;
+   348→   348→                return (
+   349→   349→                  <button
+   350→   350→                    key={wm}
+   351→   351→                    onClick={() => handleWorkModeChange(wm)}
+   352→   352→                    className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border-2 transition-all ${
+   353→   353→                      isActive
+   354→   354→                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 shadow-sm'
+   355→   355→                        : 'border-muted bg-background hover:border-emerald-300 dark:hover:border-emerald-700 text-muted-foreground'
+   356→   356→                    }`}
+   357→   357→                  >
+   358→   358→                    <Icon className="size-5" />
+   359→   359→                    <span className="text-xs font-bold">{cfg.label}</span>
+   360→   360→                    <span className="text-[10px] leading-tight text-center hidden sm:block">{cfg.description}</span>
+   361→   361→                  </button>
+   362→   362→                );
+   363→   363→              })}
+   364→   364→            </div>
+   365→   365→          </div>
+   366→   366→
+   367→   367→          {/* GPS Display */}
+   368→   368→          <div className="rounded-lg bg-white/60 dark:bg-black/20 p-3 space-y-2">
+   369→   369→            <div className="flex items-center justify-between">
+   370→   370→              <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+   371→   371→                <Navigation className="size-3" /> GPS Coordinate
+   372→   372→              </p>
+   373→   373→              {workMode === 'wfo' && (
+   374→   374→                <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
+   375→   375→                  geofenceOk
+   376→   376→                    ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+   377→   377→                    : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+   378→   378→                }`}>
+   379→   379→                  {geofenceOk ? <CheckCircle className="size-3" /> : <AlertTriangle className="size-3" />}
+   380→   380→                  {geofenceOk ? 'Dalam Geofence' : 'Di Luar Geofence'}
+   381→   381→                </span>
+   382→   382→              )}
+   383→   383→              {workMode === 'wfa' && (
+   384→   384→                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300">
+   385→   385→                  <Wifi className="size-3" /> Lokasi Bebas
+   386→   386→                </span>
+   387→   387→              )}
+   388→   388→              {workMode === 'sppd' && sppdEta && (
+   389→   389→                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
+   390→   390→                  <Plane className="size-3" /> ETA: {sppdEta} menit
+   391→   391→                </span>
+   392→   392→              )}
+   393→   393→            </div>
+   394→   394→            <div className="grid grid-cols-2 gap-2">
+   395→   395→              <div className="text-xs">
+   396→   396→                <span className="text-muted-foreground">Lat: </span>
+   397→   397→                <span className="font-mono font-semibold">{gps.lat.toFixed(6)}</span>
+   398→   398→              </div>
+   399→   399→              <div className="text-xs">
+   400→   400→                <span className="text-muted-foreground">Lng: </span>
+   401→   401→                <span className="font-mono font-semibold">{gps.lng.toFixed(6)}</span>
+   402→   402→              </div>
+   403→   403→            </div>
+   404→   404→          </div>
+   405→   405→
+   406→   406→          {/* SPPD ETA Info */}
+   407→   407→          {workMode === 'sppd' && sppdEta && (
+   408→   408→            <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-950/20 p-3">
+   409→   409→              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 mb-1">
+   410→   410→                <Plane className="size-4" />
+   411→   411→                <span className="text-sm font-semibold">Informasi SPPD</span>
+   412→   412→              </div>
+   413→   413→              <p className="text-xs text-amber-600 dark:text-amber-400">
+   414→   414→                Estimasi waktu tiba dari <span className="font-semibold">Surabaya</span>:{' '}
+   415→   415→                <span className="font-bold">{sppdEta} menit</span> ({Math.floor(sppdEta / 60)} jam {sppdEta % 60} menit)
+   416→   416→              </p>
+   417→   417→            </div>
+   418→   418→          )}
+   419→   419→
+   420→   420→          {/* Geofence warning for WFO */}
+   421→   421→          {workMode === 'wfo' && !geofenceOk && (
+   422→   422→            <div className="rounded-lg border border-red-200 dark:border-red-800/40 bg-red-50/50 dark:bg-red-950/20 p-3 flex items-start gap-2">
+   423→   423→              <AlertTriangle className="size-4 text-red-500 mt-0.5 shrink-0" />
+   424→   424→              <div>
+   425→   425→                <p className="text-sm font-semibold text-red-700 dark:text-red-300">Di Luar Area Geofence</p>
+   426→   426→                <p className="text-xs text-red-600 dark:text-red-400">Anda harus berada dalam radius geofence kantor untuk check-in WFO.</p>
+   427→   427→              </div>
+   428→   428→            </div>
+   429→   429→          )}
+   430→   430→
+   431→   431→          {/* Check-In Button */}
+   432→   432→          <Button
+   433→   433→            onClick={handleCheckIn}
+   434→   434→            disabled={hasCheckedInToday || checking || (workMode === 'wfo' && !geofenceOk)}
+   435→   435→            className="w-full h-12 text-base font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
+   436→   436→          >
+   437→   437→            {checking ? (
+   438→   438→              <Loader2 className="size-5 animate-spin mr-2" />
+   439→   439→            ) : hasCheckedInToday ? (
+   440→   440→              <CheckCircle className="size-5 mr-2" />
+   441→   441→            ) : (
+   442→   442→              <MapPin className="size-5 mr-2" />
+   443→   443→            )}
+   444→   444→            {checking ? 'Memproses...' : hasCheckedInToday ? 'Sudah Check-In Hari Ini' : 'Check-In Sekarang'}
+   445→   445→          </Button>
+   446→   446→        </CardContent>
+   447→   447→      </Card>
+   448→   448→
+   449→   449→      {/* Late Reason Dialog */}
+   450→   450→      <LateReasonDialog
+   451→   451→        open={lateDialogOpen}
+   452→   452→        onOpenChange={setLateDialogOpen}
+   453→   453→        category={pendingCategory}
+   454→   454→        checkInTime={pendingTime}
+   455→   455→        onConfirm={handleLateConfirm}
+   456→   456→      />
+   457→   457→    </>
+   458→   458→  );
+   459→   459→}
+   460→   460→
+   461→   461→// ============================================================
+   462→   462→// Attendance Summary Cards
+   463→   463→// ============================================================
+   464→   464→
+   465→   465→function AttendanceSummaryCards({ records }: { records: AttendanceRecord[] }) {
+   466→   466→  const today = getTodayStr();
+   467→   467→  const todayRecords = records.filter((r) => r.date === today);
+   468→   468→
+   469→   469→  const counts = useMemo(() => {
+   470→   470→    const c = { excellent: 0, normal: 0, bad: 0, danger: 0, wfo: 0, wfa: 0, sppd: 0 };
+   471→   471→    for (const r of todayRecords) {
+   472→   472→      c[r.category]++;
+   473→   473→      c[r.workMode]++;
+   474→   474→    }
+   475→   475→    return c;
+   476→   476→  }, [todayRecords]);
+   477→   477→
+   478→   478→  const total = todayRecords.length;
+   479→   479→
+   480→   480→  const summaryItems = [
+   481→   481→    { label: 'Total Check-In', value: total, icon: Users, colorClass: 'text-emerald-600 dark:text-emerald-400', bgClass: 'bg-emerald-100 dark:bg-emerald-900/30' },
+   482→   482→    { label: 'Excellent', value: counts.excellent, icon: CheckCircle, colorClass: 'text-emerald-600 dark:text-emerald-400', bgClass: 'bg-emerald-100 dark:bg-emerald-900/30' },
+   483→   483→    { label: 'Normal', value: counts.normal, icon: Clock, colorClass: 'text-teal-600 dark:text-teal-400', bgClass: 'bg-teal-100 dark:bg-teal-900/30' },
+   484→   484→    { label: 'Bad', value: counts.bad, icon: AlertTriangle, colorClass: 'text-amber-600 dark:text-amber-400', bgClass: 'bg-amber-100 dark:bg-amber-900/30' },
+   485→   485→    { label: 'Danger', value: counts.danger, icon: AlertTriangle, colorClass: 'text-red-600 dark:text-red-400', bgClass: 'bg-red-100 dark:bg-red-900/30' },
+   486→   486→  ];
+   487→   487→
+   488→   488→  const modeItems = [
+   489→   489→    { label: 'WFO', value: counts.wfo, icon: Building2, colorClass: 'text-emerald-600 dark:text-emerald-400' },
+   490→   490→    { label: 'WFA', value: counts.wfa, icon: Wifi, colorClass: 'text-teal-600 dark:text-teal-400' },
+   491→   491→    { label: 'SPPD', value: counts.sppd, icon: Plane, colorClass: 'text-amber-600 dark:text-amber-400' },
+   492→   492→  ];
+   493→   493→
+   494→   494→  return (
+   495→   495→    <div className="space-y-4">
+   496→   496→      {/* Category Summary */}
+   497→   497→      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+   498→   498→        {summaryItems.map((item) => {
+   499→   499→          const Icon = item.icon;
+   500→   500→          return (
+   501→   501→            <Card key={item.label} className="py-4">
+   502→   502→              <CardContent className="flex items-center gap-3 px-4">
+   503→   503→                <div className={`flex items-center justify-center size-10 rounded-lg ${item.bgClass}`}>
+   504→   504→                  <Icon className={`size-5 ${item.colorClass}`} />
+   505→   505→                </div>
+   506→   506→                <div>
+   507→   507→                  <p className="text-2xl font-bold tabular-nums">{item.value}</p>
+   508→   508→                  <p className="text-xs text-muted-foreground">{item.label}</p>
+   509→   509→                </div>
+   510→   510→              </CardContent>
+   511→   511→            </Card>
+   512→   512→          );
+   513→   513→        })}
+   514→   514→      </div>
+   515→   515→
+   516→   516→      {/* Work Mode Distribution */}
+   517→   517→      <Card className="py-4">
+   518→   518→        <CardHeader className="pb-2">
+   519→   519→          <CardTitle className="text-sm font-semibold">Distribusi Mode Kerja Hari Ini</CardTitle>
+   520→   520→        </CardHeader>
+   521→   521→        <CardContent>
+   522→   522→          <div className="grid grid-cols-3 gap-3">
+   523→   523→            {modeItems.map((item) => {
+   524→   524→              const Icon = item.icon;
+   525→   525→              const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+   526→   526→              return (
+   527→   527→                <div key={item.label} className="flex flex-col items-center gap-1.5 p-3 rounded-lg bg-muted/50">
+   528→   528→                  <Icon className={`size-5 ${item.colorClass}`} />
+   529→   529→                  <span className="text-lg font-bold tabular-nums">{item.value}</span>
+   530→   530→                  <span className="text-xs text-muted-foreground">{item.label}</span>
+   531→   531→                  <div className="w-full bg-muted rounded-full h-1.5">
+   532→   532→                    <div
+   533→   533→                      className="h-1.5 rounded-full bg-emerald-500 transition-all"
+   534→   534→                      style={{ width: `${pct}%` }}
+   535→   535→                    />
+   536→   536→                  </div>
+   537→   537→                  <span className="text-[10px] text-muted-foreground">{pct}%</span>
+   538→   538→                </div>
+   539→   539→              );
+   540→   540→            })}
+   541→   541→          </div>
+   542→   542→        </CardContent>
+   543→   543→      </Card>
+   544→   544→    </div>
+   545→   545→  );
+   546→   546→}
+   547→   547→
+   548→   548→// ============================================================
+   549→   549→// Attendance History Table
+   550→   550→// ============================================================
+   551→   551→
+   552→   552→function AttendanceHistoryTable({
+   553→   553→  records,
+   554→   554→  showName,
+   555→   555→}: {
+   556→   556→  records: AttendanceRecord[];
+   557→   557→  showName: boolean;
+   558→   558→}) {
+   559→   559→  const [filterCategory, setFilterCategory] = useState<string>('all');
+   560→   560→  const [filterWorkMode, setFilterWorkMode] = useState<string>('all');
+   561→   561→  const [filterDateFrom, setFilterDateFrom] = useState('');
+   562→   562→  const [filterDateTo, setFilterDateTo] = useState('');
+   563→   563→
+   564→   564→  const userMap = useMemo(() => {
+   565→   565→    const map = new Map<string, string>();
+   566→   566→    for (const u of mockUsers) map.set(u.id, u.name);
+   567→   567→    return map;
+   568→   568→  }, []);
+   569→   569→
+   570→   570→  const filteredRecords = useMemo(() => {
+   571→   571→    let result = [...records];
+   572→   572→    if (filterCategory !== 'all') result = result.filter((r) => r.category === filterCategory);
+   573→   573→    if (filterWorkMode !== 'all') result = result.filter((r) => r.workMode === filterWorkMode);
+   574→   574→    if (filterDateFrom) result = result.filter((r) => r.date >= filterDateFrom);
+   575→   575→    if (filterDateTo) result = result.filter((r) => r.date <= filterDateTo);
+   576→   576→    return result.sort((a, b) => b.date.localeCompare(a.date) || b.checkIn.localeCompare(a.checkIn));
+   577→   577→  }, [records, filterCategory, filterWorkMode, filterDateFrom, filterDateTo]);
+   578→   578→
+   579→   579→  return (
+   580→   580→    <Card>
+   581→   581→      <CardHeader>
+   582→   582→        <CardTitle className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
+   583→   583→          <Clock className="size-5" />
+   584→   584→          Riwayat Kehadiran
+   585→   585→        </CardTitle>
+   586→   586→        <CardDescription>
+   587→   587→          {showName ? 'Semua catatan kehadiran karyawan' : 'Catatan kehadiran Anda'}
+   588→   588→        </CardDescription>
+   589→   589→      </CardHeader>
+   590→   590→      <CardContent className="space-y-4">
+   591→   591→        {/* Filters */}
+   592→   592→        <div className="flex flex-wrap items-end gap-3">
+   593→   593→          <div className="space-y-1">
+   594→   594→            <Label className="text-xs">Kategori</Label>
+   595→   595→            <Select value={filterCategory} onValueChange={setFilterCategory}>
+   596→   596→              <SelectTrigger className="w-[130px] h-8 text-xs">
+   597→   597→                <SelectValue />
+   598→   598→              </SelectTrigger>
+   599→   599→              <SelectContent>
+   600→   600→                <SelectItem value="all">Semua</SelectItem>
+   601→   601→                <SelectItem value="excellent">Excellent</SelectItem>
+   602→   602→                <SelectItem value="normal">Normal</SelectItem>
+   603→   603→                <SelectItem value="bad">Bad</SelectItem>
+   604→   604→                <SelectItem value="danger">Danger</SelectItem>
+   605→   605→              </SelectContent>
+   606→   606→            </Select>
+   607→   607→          </div>
+   608→   608→          <div className="space-y-1">
+   609→   609→            <Label className="text-xs">Mode Kerja</Label>
+   610→   610→            <Select value={filterWorkMode} onValueChange={setFilterWorkMode}>
+   611→   611→              <SelectTrigger className="w-[130px] h-8 text-xs">
+   612→   612→                <SelectValue />
+   613→   613→              </SelectTrigger>
+   614→   614→              <SelectContent>
+   615→   615→                <SelectItem value="all">Semua</SelectItem>
+   616→   616→                <SelectItem value="wfo">WFO</SelectItem>
+   617→   617→                <SelectItem value="wfa">WFA</SelectItem>
+   618→   618→                <SelectItem value="sppd">SPPD</SelectItem>
+   619→   619→              </SelectContent>
+   620→   620→            </Select>
+   621→   621→          </div>
+   622→   622→          <div className="space-y-1">
+   623→   623→            <Label className="text-xs">Dari Tanggal</Label>
+   624→   624→            <Input
+   625→   625→              type="date"
+   626→   626→              value={filterDateFrom}
+   627→   627→              onChange={(e) => setFilterDateFrom(e.target.value)}
+   628→   628→              className="w-[150px] h-8 text-xs"
+   629→   629→            />
+   630→   630→          </div>
+   631→   631→          <div className="space-y-1">
+   632→   632→            <Label className="text-xs">Sampai Tanggal</Label>
+   633→   633→            <Input
+   634→   634→              type="date"
+   635→   635→              value={filterDateTo}
+   636→   636→              onChange={(e) => setFilterDateTo(e.target.value)}
+   637→   637→              className="w-[150px] h-8 text-xs"
+   638→   638→            />
+   639→   639→          </div>
+   640→   640→        </div>
+   641→   641→
+   642→   642→        {/* Table */}
+   643→   643→        <div className="rounded-lg border overflow-x-auto">
+   644→   644→          <Table>
+   645→   645→            <TableHeader>
+   646→   646→              <TableRow>
+   647→   647→                <TableHead className="text-xs">Tanggal</TableHead>
+   648→   648→                {showName && <TableHead className="text-xs">Nama</TableHead>}
+   649→   649→                <TableHead className="text-xs">Check-In</TableHead>
+   650→   650→                <TableHead className="text-xs">Kategori</TableHead>
+   651→   651→                <TableHead className="text-xs">Mode</TableHead>
+   652→   652→                <TableHead className="text-xs">Geofence</TableHead>
+   653→   653→                <TableHead className="text-xs">Alasan Terlambat</TableHead>
+   654→   654→              </TableRow>
+   655→   655→            </TableHeader>
+   656→   656→            <TableBody>
+   657→   657→              {filteredRecords.length === 0 ? (
+   658→   658→                <TableRow>
+   659→   659→                  <TableCell colSpan={showName ? 7 : 6} className="text-center text-muted-foreground py-8">
+   660→   660→                    Tidak ada data kehadiran
+   661→   661→                  </TableCell>
+   662→   662→                </TableRow>
+   663→   663→              ) : (
+   664→   664→                filteredRecords.map((record) => (
+   665→   665→                  <TableRow key={record.id}>
+   666→   666→                    <TableCell className="text-xs font-medium">{formatDate(record.date)}</TableCell>
+   667→   667→                    {showName && (
+   668→   668→                      <TableCell className="text-xs font-medium">
+   669→   669→                        {userMap.get(record.userId) || record.userId}
+   670→   670→                      </TableCell>
+   671→   671→                    )}
+   672→   672→                    <TableCell className="text-xs font-mono font-semibold">{record.checkIn}</TableCell>
+   673→   673→                    <TableCell>
+   674→   674→                      <CategoryBadge category={record.category} />
+   675→   675→                    </TableCell>
+   676→   676→                    <TableCell>
+   677→   677→                      <Badge variant="outline" className="text-[10px]">
+   678→   678→                        {WORK_MODE_CONFIG[record.workMode].label}
+   679→   679→                      </Badge>
+   680→   680→                    </TableCell>
+   681→   681→                    <TableCell className="text-xs">
+   682→   682→                      {record.workMode === 'wfo' ? (
+   683→   683→                        <span className={record.isWithinGeofence ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
+   684→   684→                          {record.isWithinGeofence ? '✓ Di Dalam' : '✗ Di Luar'}
+   685→   685→                        </span>
+   686→   686→                      ) : record.workMode === 'wfa' ? (
+   687→   687→                        <span className="text-teal-600 dark:text-teal-400">N/A (WFA)</span>
+   688→   688→                      ) : (
+   689→   689→                        <span className="text-amber-600 dark:text-amber-400">
+   690→   690→                          SPPD{record.sppdEta ? ` (${record.sppdEta}m)` : ''}
+   691→   691→                        </span>
+   692→   692→                      )}
+   693→   693→                    </TableCell>
+   694→   694→                    <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
+   695→   695→                      {record.lateReason || '—'}
+   696→   696→                    </TableCell>
+   697→   697→                  </TableRow>
+   698→   698→                ))
+   699→   699→              )}
+   700→   700→            </TableBody>
+   701→   701→          </Table>
+   702→   702→        </div>
+   703→   703→
+   704→   704→        <p className="text-xs text-muted-foreground text-right">
+   705→   705→          Menampilkan {filteredRecords.length} dari {records.length} catatan
+   706→   706→        </p>
+   707→   707→      </CardContent>
+   708→   708→    </Card>
+   709→   709→  );
+   710→   710→}
+   711→   711→
+   712→   712→// ============================================================
+   713→   713→// Geofence Info (for HRD / Super Admin)
+   714→   714→// ============================================================
+   715→   715→
+   716→   716→function GeofenceInfo() {
+   717→   717→  return (
+   718→   718→    <Card>
+   719→   719→      <CardHeader>
+   720→   720→        <CardTitle className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200">
+   721→   721→          <Shield className="size-5" />
+   722→   722→          Konfigurasi Geofence
+   723→   723→        </CardTitle>
+   724→   724→        <CardDescription>Lokasi geofence yang dikonfigurasi untuk validasi WFO</CardDescription>
+   725→   725→      </CardHeader>
+   726→   726→      <CardContent>
+   727→   727→        <div className="space-y-3">
+   728→   728→          {mockGeofences.map((gf) => (
+   729→   729→            <div
+   730→   730→              key={gf.id}
+   731→   731→              className="rounded-lg border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50/30 dark:bg-emerald-950/10 p-4"
+   732→   732→            >
+   733→   733→              <div className="flex items-start justify-between mb-2">
+   734→   734→                <div className="flex items-center gap-2">
+   735→   735→                  <MapPin className="size-4 text-emerald-600 dark:text-emerald-400" />
+   736→   736→                  <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">{gf.name}</span>
+   737→   737→                </div>
+   738→   738→                <Badge
+   739→   739→                  variant={gf.isActive ? 'default' : 'secondary'}
+   740→   740→                  className={gf.isActive ? 'bg-emerald-600 text-white' : ''}
+   741→   741→                >
+   742→   742→                  {gf.isActive ? 'Aktif' : 'Nonaktif'}
+   743→   743→                </Badge>
+   744→   744→              </div>
+   745→   745→              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+   746→   746→                <div>
+   747→   747→                  <span className="text-muted-foreground">Latitude: </span>
+   748→   748→                  <span className="font-mono font-semibold">{gf.latitude.toFixed(4)}</span>
+   749→   749→                </div>
+   750→   750→                <div>
+   751→   751→                  <span className="text-muted-foreground">Longitude: </span>
+   752→   752→                  <span className="font-mono font-semibold">{gf.longitude.toFixed(4)}</span>
+   753→   753→                </div>
+   754→   754→                <div>
+   755→   755→                  <span className="text-muted-foreground">Radius: </span>
+   756→   756→                  <span className="font-semibold">{gf.radiusMeters} meter</span>
+   757→   757→                </div>
+   758→   758→              </div>
+   759→   759→            </div>
+   760→   760→          ))}
+   761→   761→        </div>
+   762→   762→      </CardContent>
+   763→   763→    </Card>
+   764→   764→  );
+   765→   765→}
+   766→   766→
+   767→   767→// ============================================================
+   768→   768→// Main Attendance Module
+   769→   769→// ============================================================
+   770→   770→
+   771→   771→export function AttendanceModule() {
+   772→   772→  const { currentUser } = useAppStore();
+   773→   773→  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(mockAttendance);
+   774→   774→
+   775→   775→  const role = currentUser?.role || 'karyawan';
+   776→   776→  const userId = currentUser?.id || 'u2';
+   777→   777→  const isHRDOrAdmin = role === 'hrd' || role === 'super_admin';
+   778→   778→  const isKaryawan = role === 'karyawan';
+   779→   779→
+   780→   780→  // Determine which records to show
+   781→   781→  const visibleRecords = useMemo(() => {
+   782→   782→    if (isHRDOrAdmin) return attendanceRecords;
+   783→   783→    return attendanceRecords.filter((r) => r.userId === userId);
+   784→   784→  }, [attendanceRecords, isHRDOrAdmin, userId]);
+   785→   785→
+   786→   786→  const hasCheckedInToday = useMemo(() => {
+   787→   787→    const today = getTodayStr();
+   788→   788→    return attendanceRecords.some((r) => r.userId === userId && r.date === today);
+   789→   789→  }, [attendanceRecords, userId]);
+   790→   790→
+   791→   791→  const handleCheckIn = useCallback((record: AttendanceRecord) => {
+   792→   792→    const fullRecord: AttendanceRecord = { ...record, userId };
+   793→   793→    setAttendanceRecords((prev) => [fullRecord, ...prev]);
+   794→   794→  }, [userId]);
+   795→   795→
+   796→   796→  return (
+   797→   797→    <div className="space-y-6 p-1">
+   798→   798→      {/* Summary Cards */}
+   799→   799→      <AttendanceSummaryCards records={attendanceRecords} />
+   800→   800→
+   801→   801→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+   802→   802→        {/* Check-In Panel (for Karyawan) */}
+   803→   803→        {isKaryawan && (
+   804→   804→          <CheckInPanel onCheckIn={handleCheckIn} hasCheckedInToday={hasCheckedInToday} />
+   805→   805→        )}
+   806→   806→
+   807→   807→        {/* Geofence Info (for HRD / Super Admin) */}
+   808→   808→        {isHRDOrAdmin && <GeofenceInfo />}
+   809→   809→
+   810→   810→        {/* If Karyawan, add a small geofence info summary */}
+   811→   811→        {isKaryawan && (
+   812→   812→          <Card>
+   813→   813→            <CardHeader>
+   814→   814→              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+   815→   815→                <Shield className="size-4" />
+   816→   816→                Info Geofence
+   817→   817→              </CardTitle>
+   818→   818→              <CardDescription>Kantor yang dikonfigurasi untuk check-in WFO</CardDescription>
+   819→   819→            </CardHeader>
+   820→   820→            <CardContent>
+   821→   821→              <div className="space-y-2">
+   822→   822→                {mockGeofences.filter((g) => g.isActive).map((gf) => (
+   823→   823→                  <div key={gf.id} className="flex items-center gap-2 text-xs p-2 rounded-md bg-muted/50">
+   824→   824→                    <MapPin className="size-3 text-emerald-500 shrink-0" />
+   825→   825→                    <span className="font-medium truncate">{gf.name}</span>
+   826→   826→                    <span className="text-muted-foreground ml-auto whitespace-nowrap">∅ {gf.radiusMeters}m</span>
+   827→   827→                  </div>
+   828→   828→                ))}
+   829→   829→              </div>
+   830→   830→            </CardContent>
+   831→   831→          </Card>
+   832→   832→        )}
+   833→   833→      </div>
+   834→   834→
+   835→   835→      {/* History Table */}
+   836→   836→      <AttendanceHistoryTable records={visibleRecords} showName={isHRDOrAdmin} />
+   837→   837→    </div>
+   838→   838→  );
+   839→   839→}
+   840→   840→

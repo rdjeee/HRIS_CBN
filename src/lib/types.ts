@@ -121,6 +121,16 @@ export interface Ticket {
   updatedAt: string;
 }
 
+// --- Attendance KPI Delta ---
+// Maps attendance category to KPI point modifier
+// Excellent → small positive bonus, Normal → no change, Bad → penalty, Danger → heavier penalty
+export const ATTENDANCE_KPI_DELTA: Record<AttendanceCategory, number> = {
+  excellent: +5,   // Small bonus for early/on-time arrival
+  normal: 0,       // No change — arriving on time is expected baseline
+  bad: -10,        // Penalty for being late (30-60 min)
+  danger: -20,     // Heavy penalty for being very late (>60 min)
+};
+
 // --- KPI ---
 export interface KPIRecord {
   id: string;
@@ -129,7 +139,8 @@ export interface KPIRecord {
   qualityScore: number;
   deliveryScore: number;
   collaborationScore: number;
-  attendanceScore: number;
+  attendanceScore: number;      // Visual score (0-100) for radar chart display
+  attendanceDelta: number;      // Actual KPI modifier from attendance (+/-)
   doubleJobBonus: number;
   totalScore: number;
   completionRate: number;
@@ -139,7 +150,7 @@ export interface KPIRecord {
   // Project-specific weighted scores
   weightedQuality?: number;
   weightedSpeed?: number;
-  weightedDiscipline?: number;
+  weightedDiscipline?: number;  // Now stores the attendance delta directly
   projectId?: string;
   projectName?: string;
 }

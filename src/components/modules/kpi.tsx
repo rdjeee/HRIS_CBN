@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { mockKPI, mockUsers, mockBurnoutAlerts, mockProjects, idleKPIWeights, defaultKPIWeights } from '@/lib/mock-data';
+import { mockKPI, mockUsers, mockBurnoutAlerts, mockProjects, mockAttendance, idleKPIWeights, defaultKPIWeights } from '@/lib/mock-data';
 import { useAppStore } from '@/lib/store';
-import type { KPIRecord, User, Project, KPIWeights } from '@/lib/types';
+import type { KPIRecord, User, Project, KPIWeights, AttendanceCategory } from '@/lib/types';
+import { ATTENDANCE_KPI_DELTA } from '@/lib/types';
 
 // shadcn/ui
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -124,10 +125,39 @@ function getUserById(id: string): User | undefined {
   return mockUsers.find((u) => u.id === id);
 }
 
+// Compute aggregate attendance delta for a user from attendance records
+function computeAttendanceDelta(userId: string): number {
+  return mockAttendance
+    .filter((a) => a.userId === userId)
+    .reduce((sum, r) => sum + ATTENDANCE_KPI_DELTA[r.category], 0);
+}
+
+// Format delta with sign prefix
+function formatDelta(delta: number): string {
+  if (delta > 0) return `+${delta}`;
+  return `${delta}`;
+}
+
+// Get color class for attendance delta
+function getDeltaColor(delta: number): string {
+  if (delta > 0) return 'text-emerald-600 dark:text-emerald-400';
+  if (delta === 0) return 'text-muted-foreground';
+  if (delta >= -10) return 'text-amber-600 dark:text-amber-400';
+  return 'text-red-600 dark:text-red-400';
+}
+
+// Get badge class for attendance delta
+function getDeltaBadgeClass(delta: number): string {
+  if (delta > 0) return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400';
+  if (delta === 0) return 'bg-gray-100 dark:bg-gray-900/30 text-gray-600 dark:text-gray-400';
+  if (delta >= -10) return 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400';
+  return 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400';
+}
+
 function computeWeightedKPI(
   qualityScore: number,
   speedScore: number,
-  disciplineScore: number,
+  attendanceDelta: number,
   weights: KPIWeights,
   bonus: number,
   bonusCap: number
@@ -140,12 +170,13 @@ function computeWeightedKPI(
 } {
   const wq = qualityScore * weights.quality;
   const ws = speedScore * weights.speed;
-  const wd = disciplineScore * weights.discipline;
+  // Discipline is now a direct delta modifier, not multiplied by weight
+  const wd = attendanceDelta;
   const cappedBonus = Math.min(bonus, bonusCap);
   return {
     weightedQuality: Math.round(wq * 100) / 100,
     weightedSpeed: Math.round(ws * 100) / 100,
-    weightedDiscipline: Math.round(wd * 100) / 100,
+    weightedDiscipline: wd,
     cappedBonus,
     totalWeighted: Math.round((wq + ws + wd + cappedBonus) * 100) / 100,
   };
@@ -174,7 +205,7 @@ function KPIFormulaDisplay() {
         <div className="rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-gray-900 p-4 text-center">
           <p className="text-sm font-medium text-muted-foreground mb-2">Formula Utama</p>
           <p className="text-base sm:text-lg font-mono font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed">
-            Nilai KPI = (S<sub>Quality</sub> &times; W<sub>Quality</sub>) + (S<sub>Speed</sub> &times; W<sub>Speed</sub>) + (S<sub>Discipline</sub> &times; W<sub>Discipline</sub>) + P<sub>Bonus</sub>
+            Nilai KPI = (S<sub>Quality</sub> &times; W<sub>Quality</sub>) + (S<sub>Speed</sub> &times; W<sub>Speed</sub>) + &Delta;<sub>Attendance</sub> + P<sub>Bonus</sub>
           </p>
         </div>
 
@@ -185,8 +216,35 @@ function KPIFormulaDisplay() {
             W<sub>Quality</sub> + W<sub>Speed</sub> + W<sub>Discipline</sub> = 1.0
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Dikunci saat proyek dimulai &mdash; tidak dapat diubah selama proyek berjalan
+            W<sub>Discipline</sub> bersifat informasional &mdash; &Delta;<sub>Attendance</sub> langsung memodifikasi KPI tanpa dikali bobot
           </p>
+        </div>
+
+        {/* Attendance Delta Table */}
+        <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-900 p-4">
+          <p className="text-sm font-medium text-amber-700 dark:text-amber-400 mb-2">&Delta;<sub>Attendance</sub> &mdash; Dampak Kategori Absensi terhadap KPI</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="p-2 rounded-md bg-emerald-50 dark:bg-emerald-950/30">
+              <p className="text-xs text-muted-foreground">Excellent</p>
+              <p className="font-mono font-bold text-emerald-600 dark:text-emerald-400">+5</p>
+              <p className="text-[10px] text-muted-foreground">Bonus kecil</p>
+            </div>
+            <div className="p-2 rounded-md bg-gray-50 dark:bg-gray-900/30">
+              <p className="text-xs text-muted-foreground">Normal</p>
+              <p className="font-mono font-bold text-gray-500">0</p>
+              <p className="text-[10px] text-muted-foreground">Tidak ada perubahan</p>
+            </div>
+            <div className="p-2 rounded-md bg-amber-50 dark:bg-amber-950/30">
+              <p className="text-xs text-muted-foreground">Bad</p>
+              <p className="font-mono font-bold text-amber-600 dark:text-amber-400">-10</p>
+              <p className="text-[10px] text-muted-foreground">Pengurangan point</p>
+            </div>
+            <div className="p-2 rounded-md bg-red-50 dark:bg-red-950/30">
+              <p className="text-xs text-muted-foreground">Danger</p>
+              <p className="font-mono font-bold text-red-600 dark:text-red-400">-20</p>
+              <p className="text-[10px] text-muted-foreground">Pengurangan besar</p>
+            </div>
+          </div>
         </div>
 
         {/* Variable Definitions */}
@@ -196,7 +254,7 @@ function KPIFormulaDisplay() {
             <div className="space-y-1 text-sm">
               <p><span className="font-mono font-medium">S<sub>Quality</sub></span> &mdash; Skor Quality of Delivery (0-100)</p>
               <p><span className="font-mono font-medium">S<sub>Speed</sub></span> &mdash; Skor Kecepatan Delivery (0-100)</p>
-              <p><span className="font-mono font-medium">S<sub>Discipline</sub></span> &mdash; Skor Disiplin & Kolaborasi (0-100)</p>
+              <p><span className="font-mono font-medium">&Delta;<sub>Attendance</sub></span> &mdash; Delta Kehadiran (dihitung dari kategori absensi)</p>
             </div>
           </div>
           <div className="rounded-md border bg-white dark:bg-gray-900 p-3 space-y-2">
@@ -344,7 +402,7 @@ function WeightedKPICalculation() {
         const weighted = computeWeightedKPI(
           kpi.qualityScore,
           kpi.deliveryScore,
-          kpi.attendanceScore,
+          kpi.attendanceDelta,
           selectedProject.kpiWeights,
           kpi.doubleJobBonus,
           selectedProject.bonusCap
@@ -435,10 +493,10 @@ function WeightedKPICalculation() {
                 <TableHead>Karyawan</TableHead>
                 <TableHead className="text-center">Q (Raw)</TableHead>
                 <TableHead className="text-center">S (Raw)</TableHead>
-                <TableHead className="text-center">D (Raw)</TableHead>
-                <TableHead className="text-center">Q×W</TableHead>
-                <TableHead className="text-center">S×W</TableHead>
-                <TableHead className="text-center">D×W</TableHead>
+                <TableHead className="text-center">&Delta; Absen</TableHead>
+                <TableHead className="text-center">Q&times;W</TableHead>
+                <TableHead className="text-center">S&times;W</TableHead>
+                <TableHead className="text-center">&Delta;<sub>Att</sub></TableHead>
                 <TableHead className="text-center">P<sub>Bonus</sub></TableHead>
                 <TableHead className="text-center font-bold">Total</TableHead>
               </TableRow>
@@ -458,10 +516,14 @@ function WeightedKPICalculation() {
                   </TableCell>
                   <TableCell className="text-center font-mono text-sm">{emp.qualityScore}</TableCell>
                   <TableCell className="text-center font-mono text-sm">{emp.deliveryScore}</TableCell>
-                  <TableCell className="text-center font-mono text-sm">{emp.attendanceScore}</TableCell>
+                  <TableCell className="text-center font-mono text-sm">
+                    <span className={getDeltaColor(emp.attendanceDelta)}>{formatDelta(emp.attendanceDelta)}</span>
+                  </TableCell>
                   <TableCell className="text-center font-mono text-sm text-emerald-600 dark:text-emerald-400">{emp.weightedQuality}</TableCell>
                   <TableCell className="text-center font-mono text-sm text-teal-600 dark:text-teal-400">{emp.weightedSpeed}</TableCell>
-                  <TableCell className="text-center font-mono text-sm text-cyan-600 dark:text-cyan-400">{emp.weightedDiscipline}</TableCell>
+                  <TableCell className="text-center font-mono text-sm">
+                    <span className={getDeltaColor(emp.weightedDiscipline)}>{formatDelta(emp.weightedDiscipline)}</span>
+                  </TableCell>
                   <TableCell className="text-center font-mono text-sm text-amber-600 dark:text-amber-400">+{emp.cappedBonus}</TableCell>
                   <TableCell className="text-center">
                     <Badge className={`${getScoreBg(emp.totalWeighted)} ${getScoreColor(emp.totalWeighted)} font-mono font-bold`}>
@@ -494,13 +556,16 @@ function WeightedKPICalculation() {
             📐 Contoh Perhitungan:
           </p>
           <p className="text-xs text-muted-foreground mb-1">
-            Jika Quality={Math.round(selectedProject.kpiWeights.quality * 100)}%, Speed={Math.round(selectedProject.kpiWeights.speed * 100)}%, Discipline={Math.round(selectedProject.kpiWeights.discipline * 100)}% dan skor Q=92, S=88, D=95:
+            Jika Quality={Math.round(selectedProject.kpiWeights.quality * 100)}%, Speed={Math.round(selectedProject.kpiWeights.speed * 100)}% dan skor Q=92, S=88, &Delta;Att=+5:
           </p>
           <p className="text-sm font-mono text-emerald-700 dark:text-emerald-300">
-            = (92 &times; {selectedProject.kpiWeights.quality}) + (88 &times; {selectedProject.kpiWeights.speed}) + (95 &times; {selectedProject.kpiWeights.discipline})
+            = (92 &times; {selectedProject.kpiWeights.quality}) + (88 &times; {selectedProject.kpiWeights.speed}) + 5
           </p>
           <p className="text-sm font-mono text-emerald-700 dark:text-emerald-300">
-            = {(92 * selectedProject.kpiWeights.quality).toFixed(1)} + {(88 * selectedProject.kpiWeights.speed).toFixed(1)} + {(95 * selectedProject.kpiWeights.discipline).toFixed(1)} = {((92 * selectedProject.kpiWeights.quality) + (88 * selectedProject.kpiWeights.speed) + (95 * selectedProject.kpiWeights.discipline)).toFixed(1)}
+            = {(92 * selectedProject.kpiWeights.quality).toFixed(1)} + {(88 * selectedProject.kpiWeights.speed).toFixed(1)} + 5 = {((92 * selectedProject.kpiWeights.quality) + (88 * selectedProject.kpiWeights.speed) + 5).toFixed(1)}
+          </p>
+          <p className="text-[10px] text-muted-foreground mt-2">
+            <strong>&Delta;Att</strong> dihitung dari kategori absensi: Excellent=+5, Normal=0, Bad=-10, Danger=-20
           </p>
         </div>
       </CardContent>
@@ -722,7 +787,7 @@ function DirekturView() {
           : 0;
 
         const weightedScores = members.map((k) =>
-          computeWeightedKPI(k.qualityScore, k.deliveryScore, k.attendanceScore, project.kpiWeights, k.doubleJobBonus, project.bonusCap)
+          computeWeightedKPI(k.qualityScore, k.deliveryScore, k.attendanceDelta, project.kpiWeights, k.doubleJobBonus, project.bonusCap)
         );
         const avgWeighted = weightedScores.length > 0
           ? Math.round((weightedScores.reduce((sum, w) => sum + w.totalWeighted, 0) / weightedScores.length) * 10) / 10
@@ -935,7 +1000,7 @@ function HRDView() {
       { dimension: 'Quality', value: selectedKPI.qualityScore, fullMark: 100 },
       { dimension: 'Speed', value: selectedKPI.deliveryScore, fullMark: 100 },
       { dimension: 'Kolaborasi', value: selectedKPI.collaborationScore, fullMark: 100 },
-      { dimension: 'Disiplin', value: selectedKPI.attendanceScore, fullMark: 100 },
+      { dimension: 'Kehadiran', value: selectedKPI.attendanceScore, fullMark: 100 },
     ];
   }, [selectedKPI]);
 
@@ -1051,7 +1116,7 @@ function HRDView() {
                             { dimension: 'Quality', value: kpi.qualityScore, fullMark: 100 },
                             { dimension: 'Speed', value: kpi.deliveryScore, fullMark: 100 },
                             { dimension: 'Kolaborasi', value: kpi.collaborationScore, fullMark: 100 },
-                            { dimension: 'Disiplin', value: kpi.attendanceScore, fullMark: 100 },
+                            { dimension: 'Kehadiran', value: kpi.attendanceScore, fullMark: 100 },
                           ]}>
                             <PolarGrid />
                             <PolarAngleAxis dataKey="dimension" tick={{ fontSize: 12 }} />
@@ -1065,7 +1130,8 @@ function HRDView() {
                         <div className="flex justify-between"><span className="text-muted-foreground">Quality</span><span className="font-mono font-medium">{kpi.qualityScore}</span></div>
                         <div className="flex justify-between"><span className="text-muted-foreground">Speed</span><span className="font-mono font-medium">{kpi.deliveryScore}</span></div>
                         <div className="flex justify-between"><span className="text-muted-foreground">Kolaborasi</span><span className="font-mono font-medium">{kpi.collaborationScore}</span></div>
-                        <div className="flex justify-between"><span className="text-muted-foreground">Disiplin</span><span className="font-mono font-medium">{kpi.attendanceScore}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">Kehadiran (skor)</span><span className="font-mono font-medium">{kpi.attendanceScore}</span></div>
+                        <div className="flex justify-between"><span className="text-muted-foreground">&Delta; Attendance</span><span className={`font-mono font-bold ${getDeltaColor(kpi.attendanceDelta)}`}>{formatDelta(kpi.attendanceDelta)}</span></div>
                         <div className="flex justify-between"><span className="text-muted-foreground">Double Job Bonus</span><span className="font-mono font-medium text-amber-600">+{kpi.doubleJobBonus}</span></div>
                         <div className="flex justify-between"><span className="text-muted-foreground">Total</span><span className={`font-mono font-bold ${getScoreColor(kpi.totalScore)}`}>{kpi.totalScore}</span></div>
                         <div className="flex justify-between"><span className="text-muted-foreground">Completion Rate</span><span className="font-mono font-medium">{kpi.completionRate}%</span></div>
@@ -1144,8 +1210,9 @@ function IdleEmployeeKPI() {
             <div className="text-xs text-amber-700 dark:text-amber-400 space-y-1">
               <p className="font-semibold">Mengapa KPI Tetap Dihitung?</p>
               <p>
-                Discipline (kehadiran) adalah <strong>metrik personal</strong> yang tidak bergantung pada proyek.
-                Karyawan yang absen &quot;Excellent&quot; tetap mendapat penghargaan disiplin meskipun sedang idle.
+                Kehadiran (attendance) adalah <strong>metrik personal</strong> yang tidak bergantung pada proyek.
+                Karyawan yang absen &quot;Excellent&quot; mendapat bonus kecil (+5), &quot;Normal&quot; tidak ada perubahan (0),
+                &quot;Bad&quot; mendapat pengurangan (-10), dan &quot;Danger&quot; pengurangan besar (-20).
               </p>
             </div>
           </div>
@@ -1156,19 +1223,19 @@ function IdleEmployeeKPI() {
           <div className="p-3 rounded-lg border border-emerald-200/60 dark:border-emerald-800/30 bg-emerald-50/20 dark:bg-emerald-950/5">
             <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">Dengan Proyek (Project-Level Weights)</p>
             <p className="text-[11px] text-muted-foreground font-mono">
-              KPI = (S_Q × W_Q) + (S_S × W_S) + (S_D × W_D) + P_Bonus
+              KPI = (S_Q × W_Q) + (S_S × W_S) + Δ_Attendance + P_Bonus
             </p>
             <p className="text-[10px] text-muted-foreground mt-1">
-              Bobot ditentukan per proyek. W_Q + W_S + W_D = 1.0
+              Bobot Q dan S ditentukan per proyek. Δ_Attendance langsung memodifikasi KPI.
             </p>
           </div>
           <div className="p-3 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/20 dark:bg-amber-950/5">
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">Tanpa Proyek (Idle Weights)</p>
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">Tanpa Proyek (Idle)</p>
             <p className="text-[11px] text-muted-foreground font-mono">
-              KPI = S_D × 1.0 &nbsp;(W_D = 100%)
+              KPI = Δ_Attendance
             </p>
             <p className="text-[10px] text-muted-foreground mt-1">
-              Quality &amp; Speed = 0 karena tidak ada deliverable. Discipline = 100% karena kehadiran tetap dihitung.
+              Quality &amp; Speed = 0 karena tidak ada deliverable. Hanya Δ_Attendance yang dihitung.
             </p>
           </div>
         </div>
@@ -1207,32 +1274,34 @@ function IdleEmployeeKPI() {
 
         {/* Example calculation table */}
         <div className="space-y-2">
-          <p className="text-xs font-medium">Contoh Perhitungan:</p>
+          <p className="text-xs font-medium">Contoh Perhitungan Delta Attendance:</p>
           <div className="rounded-lg border overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-[10px]">Kategori Absen</TableHead>
-                  <TableHead className="text-[10px] text-center">S_Discipline</TableHead>
-                  <TableHead className="text-[10px] text-center">W_D</TableHead>
+                  <TableHead className="text-[10px] text-center">&Delta; per Event</TableHead>
                   <TableHead className="text-[10px] text-center">KPI Idle</TableHead>
                   <TableHead className="text-[10px]">Keterangan</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {[
-                  { cat: 'Excellent', score: 95, note: '✅ Disiplin sangat baik → KPI tinggi' },
-                  { cat: 'Normal', score: 80, note: '✅ Disiplin baik → KPI cukup' },
-                  { cat: 'Bad', score: 60, note: '⚠️ Disiplin kurang → KPI rendah' },
-                  { cat: 'Danger', score: 40, note: '❌ Disiplin buruk → KPI sangat rendah' },
+                  { cat: 'Excellent', delta: +5, note: '✅ Hadir lebih awal — bonus kecil +5' },
+                  { cat: 'Normal', delta: 0, note: '➖ Hadir tepat waktu — tidak ada perubahan' },
+                  { cat: 'Bad', delta: -10, note: '⚠️ Terlambat 30-60 menit — pengurangan -10' },
+                  { cat: 'Danger', delta: -20, note: '❌ Terlambat >60 menit — pengurangan besar -20' },
                 ].map((row) => (
                   <TableRow key={row.cat}>
                     <TableCell className="text-xs font-medium">{row.cat}</TableCell>
-                    <TableCell className="text-xs text-center font-mono">{row.score}</TableCell>
-                    <TableCell className="text-xs text-center font-mono">1.0</TableCell>
                     <TableCell className="text-xs text-center">
-                      <Badge className={`font-mono font-bold ${getScoreBg(row.score)} ${getScoreColor(row.score)}`}>
-                        {row.score}
+                      <Badge className={`font-mono font-bold ${getDeltaBadgeClass(row.delta)}`}>
+                        {formatDelta(row.delta)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-center">
+                      <Badge className={`font-mono font-bold ${getDeltaBadgeClass(row.delta)}`}>
+                        {formatDelta(row.delta)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-[10px] text-muted-foreground">{row.note}</TableCell>
@@ -1250,7 +1319,7 @@ function IdleEmployeeKPI() {
             <div className="space-y-1.5">
               {idleEmployees.map((emp) => {
                 const empKPI = mockKPI.find((k) => k.userId === emp.id);
-                const idleScore = empKPI ? empKPI.attendanceScore : 0;
+                const idleDelta = empKPI ? empKPI.attendanceDelta : 0;
                 return (
                   <div
                     key={emp.id}
@@ -1266,8 +1335,8 @@ function IdleEmployeeKPI() {
                       <p className="text-[10px] text-muted-foreground">{emp.position} • Tidak ada proyek aktif</p>
                     </div>
                     <div className="text-right">
-                      <p className={`text-sm font-bold ${getScoreColor(idleScore)}`}>{idleScore}</p>
-                      <p className="text-[10px] text-muted-foreground">KPI Idle</p>
+                      <p className={`text-sm font-bold ${getDeltaColor(idleDelta)}`}>{formatDelta(idleDelta)}</p>
+                      <p className="text-[10px] text-muted-foreground">&Delta; Attendance</p>
                     </div>
                   </div>
                 );
@@ -1316,7 +1385,7 @@ function KaryawanView() {
     { dimension: 'Quality', value: myKPI.qualityScore, fullMark: 100 },
     { dimension: 'Speed', value: myKPI.deliveryScore, fullMark: 100 },
     { dimension: 'Kolaborasi', value: myKPI.collaborationScore, fullMark: 100 },
-    { dimension: 'Disiplin', value: myKPI.attendanceScore, fullMark: 100 },
+    { dimension: 'Kehadiran', value: myKPI.attendanceScore, fullMark: 100 },
   ];
 
   return (
@@ -1379,7 +1448,7 @@ function KaryawanView() {
             { label: 'Quality of Delivery', value: myKPI.qualityScore, color: 'bg-emerald-500' },
             { label: 'Kecepatan Delivery', value: myKPI.deliveryScore, color: 'bg-teal-500' },
             { label: 'Kolaborasi', value: myKPI.collaborationScore, color: 'bg-cyan-500' },
-            { label: 'Disiplin & Kehadiran', value: myKPI.attendanceScore, color: 'bg-amber-500' },
+            { label: 'Kehadiran (skor visual)', value: myKPI.attendanceScore, color: 'bg-amber-500' },
           ].map((item) => (
             <div key={item.label}>
               <div className="flex justify-between text-sm mb-1">
@@ -1389,6 +1458,27 @@ function KaryawanView() {
               <Progress value={item.value} className={`h-2 [&>div]:${item.color}`} />
             </div>
           ))}
+          {/* Attendance Delta Display */}
+          <div className="mt-2 p-3 rounded-lg border border-dashed border-amber-300 dark:border-amber-700 bg-amber-50/30 dark:bg-amber-950/10">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-amber-700 dark:text-amber-400">&Delta; Attendance (Dampak ke KPI)</p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  {myKPI.attendanceDelta > 0
+                    ? 'Kehadiran Excellent memberikan bonus kecil'
+                    : myKPI.attendanceDelta === 0
+                      ? 'Kehadiran Normal — tidak ada perubahan KPI'
+                      : myKPI.attendanceDelta >= -10
+                        ? 'Kehadiran Bad mengurangi point KPI'
+                        : 'Kehadiran Danger mengurangi point KPI secara signifikan'
+                  }
+                </p>
+              </div>
+              <Badge className={`font-mono font-bold text-lg ${getDeltaBadgeClass(myKPI.attendanceDelta)}`}>
+                {formatDelta(myKPI.attendanceDelta)}
+              </Badge>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -1409,7 +1499,7 @@ function KaryawanView() {
               const weighted = computeWeightedKPI(
                 myKPI.qualityScore,
                 myKPI.deliveryScore,
-                myKPI.attendanceScore,
+                myKPI.attendanceDelta,
                 project.kpiWeights,
                 myKPI.doubleJobBonus,
                 project.bonusCap
@@ -1433,7 +1523,7 @@ function KaryawanView() {
                   <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                     <span>Q×{project.kpiWeights.quality}=<strong className="text-emerald-600">{weighted.weightedQuality}</strong></span>
                     <span>S×{project.kpiWeights.speed}=<strong className="text-teal-600">{weighted.weightedSpeed}</strong></span>
-                    <span>D×{project.kpiWeights.discipline}=<strong className="text-cyan-600">{weighted.weightedDiscipline}</strong></span>
+                    <span>&Delta;Att=<strong className={getDeltaColor(weighted.weightedDiscipline)}>{formatDelta(weighted.weightedDiscipline)}</strong></span>
                     {weighted.cappedBonus > 0 && (
                       <span>Bonus=<strong className="text-amber-600">+{weighted.cappedBonus}</strong></span>
                     )}
@@ -1454,41 +1544,41 @@ function KaryawanView() {
               <CardTitle className="text-base">KPI Anda (Status Idle)</CardTitle>
             </div>
             <CardDescription>
-              Anda tidak terassign ke proyek aktif — KPI dihitung berbasis Discipline saja
+              Anda tidak terassign ke proyek aktif — KPI dihitung berbasis &Delta; Attendance saja
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="p-2.5 rounded-lg border border-amber-200/60 dark:border-amber-800/30 bg-amber-50/30 dark:bg-amber-950/10">
               <p className="text-xs text-amber-700 dark:text-amber-400">
-                <strong>KPI Idle = S_Discipline × 1.0</strong> — Karena tidak ada proyek, bobot Quality dan Speed = 0.
-                Discipline (kehadiran) tetap dihitung penuh sebagai metrik personal.
+                <strong>KPI Idle = &Delta;_Attendance</strong> — Karena tidak ada proyek, Quality dan Speed tidak diukur.
+                Kehadiran Anda langsung memodifikasi KPI: Excellent +5, Normal 0, Bad -10, Danger -20.
               </p>
             </div>
             <div className="rounded-lg border p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">Idle Weights</span>
+                  <span className="text-sm font-medium">Idle KPI</span>
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-                    Q:0% S:0% D:100%
+                    Q:0 S:0 &Delta;Att
                   </Badge>
                 </div>
-                <Badge className={`${getScoreBg(myKPI.attendanceScore)} ${getScoreColor(myKPI.attendanceScore)} font-mono font-bold`}>
-                  {myKPI.attendanceScore}
+                <Badge className={`font-mono font-bold ${getDeltaBadgeClass(myKPI.attendanceDelta)}`}>
+                  {formatDelta(myKPI.attendanceDelta)}
                 </Badge>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                 <span>Q×0=<strong className="text-gray-400">0</strong></span>
                 <span>S×0=<strong className="text-gray-400">0</strong></span>
-                <span>D×1.0=<strong className="text-amber-600">{myKPI.attendanceScore}</strong></span>
+                <span>&Delta;Att=<strong className={getDeltaColor(myKPI.attendanceDelta)}>{formatDelta(myKPI.attendanceDelta)}</strong></span>
               </div>
               <p className="text-[10px] text-muted-foreground">
-                {myKPI.attendanceScore >= 90
-                  ? '✅ Disiplin Excellent — KPI idle Anda sangat baik!'
-                  : myKPI.attendanceScore >= 80
-                    ? '✅ Disiplin Normal — KPI idle Anda cukup baik.'
-                    : myKPI.attendanceScore >= 70
-                      ? '⚠️ Disiplin kurang — Perbaiki kehadiran untuk meningkatkan KPI.'
-                      : '❌ Disiplin buruk — KPI idle Anda rendah. Segera perbaiki kehadiran.'
+                {myKPI.attendanceDelta > 0
+                  ? '✅ Kehadiran Excellent — Anda mendapat bonus KPI!'
+                  : myKPI.attendanceDelta === 0
+                    ? '➖ Kehadiran Normal — Tidak ada perubahan KPI.'
+                    : myKPI.attendanceDelta >= -10
+                      ? '⚠️ Kehadiran Bad — KPI Anda dikurangi. Perbaiki kehadiran!'
+                      : '❌ Kehadiran Danger — KPI Anda dikurangi besar. Segera perbaiki kehadiran!'
                 }
               </p>
             </div>

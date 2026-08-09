@@ -3,6 +3,7 @@ import type {
   DoubleJob, HandoverRecord, GeofenceConfig, BurnoutAlert, IdleRecord,
   KPIWeights
 } from './types';
+import { ATTENDANCE_KPI_DELTA } from './types';
 
 // ============================================================
 // MOCK DATA v2 - PT Cyber Blitz Nusantara HRIS
@@ -171,15 +172,30 @@ export const mockTickets: Ticket[] = [
   { id: 't17', projectId: 'p2', title: 'Document API contracts', description: 'Technical Debt: Write OpenAPI specs', status: 'todo', priority: 'low', type: 'technical_debt', labels: ['technical_debt', 'backend'], assigneeId: '', assigneeName: '', reporterId: 'u5', reporterName: 'Dewi Lestari', createdAt: '2025-01-16', updatedAt: '2025-01-16' },
 ];
 
+// Compute aggregate attendance delta from mock attendance records
+function computeMockAttendanceDelta(userId: string): number {
+  return mockAttendance
+    .filter((a) => a.userId === userId)
+    .reduce((sum, r) => sum + ATTENDANCE_KPI_DELTA[r.category], 0);
+}
+
 export const mockKPI: KPIRecord[] = [
-  { id: 'k1', userId: 'u2', period: '2025-Q1', qualityScore: 92, deliveryScore: 88, collaborationScore: 85, attendanceScore: 95, doubleJobBonus: 5, totalScore: 91, completionRate: 88, burnoutIndex: 35, carryoverCount: 1, bugCount: 2, weightedQuality: 46, weightedSpeed: 30.8, weightedDiscipline: 23.75 },
-  { id: 'k2', userId: 'u3', period: '2025-Q1', qualityScore: 95, deliveryScore: 90, collaborationScore: 80, attendanceScore: 85, doubleJobBonus: 0, totalScore: 87.5, completionRate: 90, burnoutIndex: 25, carryoverCount: 0, bugCount: 1, weightedQuality: 38, weightedSpeed: 31.5, weightedDiscipline: 21.25 },
-  { id: 'k3', userId: 'u4', period: '2025-Q1', qualityScore: 98, deliveryScore: 92, collaborationScore: 90, attendanceScore: 70, doubleJobBonus: 0, totalScore: 87.5, completionRate: 92, burnoutIndex: 20, carryoverCount: 0, bugCount: 0, weightedQuality: 39.2, weightedSpeed: 32.2, weightedDiscipline: 17.5 },
-  { id: 'k4', userId: 'u5', period: '2025-Q1', qualityScore: 88, deliveryScore: 85, collaborationScore: 92, attendanceScore: 80, doubleJobBonus: 8, totalScore: 88.25, completionRate: 85, burnoutIndex: 55, carryoverCount: 2, bugCount: 3, weightedQuality: 35.2, weightedSpeed: 29.75, weightedDiscipline: 20 },
-  { id: 'k5', userId: 'u6', period: '2025-Q1', qualityScore: 82, deliveryScore: 78, collaborationScore: 88, attendanceScore: 90, doubleJobBonus: 3, totalScore: 82.75, completionRate: 78, burnoutIndex: 15, carryoverCount: 0, bugCount: 4, weightedQuality: 32.8, weightedSpeed: 27.3, weightedDiscipline: 22.5 },
-  { id: 'k6', userId: 'u8', period: '2025-Q1', qualityScore: 90, deliveryScore: 86, collaborationScore: 75, attendanceScore: 95, doubleJobBonus: 0, totalScore: 86.5, completionRate: 86, burnoutIndex: 30, carryoverCount: 0, bugCount: 1, weightedQuality: 36, weightedSpeed: 30.1, weightedDiscipline: 23.75 },
-  { id: 'k7', userId: 'u9', period: '2025-Q1', qualityScore: 94, deliveryScore: 91, collaborationScore: 82, attendanceScore: 88, doubleJobBonus: 0, totalScore: 88.75, completionRate: 91, burnoutIndex: 28, carryoverCount: 0, bugCount: 1, weightedQuality: 37.6, weightedSpeed: 31.85, weightedDiscipline: 22 },
-  { id: 'k8', userId: 'u11', period: '2025-Q1', qualityScore: 96, deliveryScore: 94, collaborationScore: 88, attendanceScore: 92, doubleJobBonus: 0, totalScore: 92.5, completionRate: 94, burnoutIndex: 18, carryoverCount: 0, bugCount: 0, weightedQuality: 38.4, weightedSpeed: 32.9, weightedDiscipline: 23 },
+  // u2: 2 excellent (+5 each) = +10 delta
+  { id: 'k1', userId: 'u2', period: '2025-Q1', qualityScore: 92, deliveryScore: 88, collaborationScore: 85, attendanceScore: 95, attendanceDelta: 10, doubleJobBonus: 5, totalScore: 91, completionRate: 88, burnoutIndex: 35, carryoverCount: 1, bugCount: 2, weightedQuality: 46, weightedSpeed: 30.8, weightedDiscipline: 10 },
+  // u3: 1 normal (0) + 1 bad (-10) = -10 delta
+  { id: 'k2', userId: 'u3', period: '2025-Q1', qualityScore: 95, deliveryScore: 90, collaborationScore: 80, attendanceScore: 85, attendanceDelta: -10, doubleJobBonus: 0, totalScore: 87.5, completionRate: 90, burnoutIndex: 25, carryoverCount: 0, bugCount: 1, weightedQuality: 38, weightedSpeed: 31.5, weightedDiscipline: -10 },
+  // u4: 1 bad (-10) = -10 delta
+  { id: 'k3', userId: 'u4', period: '2025-Q1', qualityScore: 98, deliveryScore: 92, collaborationScore: 90, attendanceScore: 70, attendanceDelta: -10, doubleJobBonus: 0, totalScore: 87.5, completionRate: 92, burnoutIndex: 20, carryoverCount: 0, bugCount: 0, weightedQuality: 39.2, weightedSpeed: 32.2, weightedDiscipline: -10 },
+  // u5: 1 danger (-20) = -20 delta
+  { id: 'k4', userId: 'u5', period: '2025-Q1', qualityScore: 88, deliveryScore: 85, collaborationScore: 92, attendanceScore: 80, attendanceDelta: -20, doubleJobBonus: 8, totalScore: 88.25, completionRate: 85, burnoutIndex: 55, carryoverCount: 2, bugCount: 3, weightedQuality: 35.2, weightedSpeed: 29.75, weightedDiscipline: -20 },
+  // u6: 1 excellent (+5) = +5 delta
+  { id: 'k5', userId: 'u6', period: '2025-Q1', qualityScore: 82, deliveryScore: 78, collaborationScore: 88, attendanceScore: 90, attendanceDelta: 5, doubleJobBonus: 3, totalScore: 82.75, completionRate: 78, burnoutIndex: 15, carryoverCount: 0, bugCount: 4, weightedQuality: 32.8, weightedSpeed: 27.3, weightedDiscipline: 5 },
+  // u8: 1 excellent (+5) = +5 delta
+  { id: 'k6', userId: 'u8', period: '2025-Q1', qualityScore: 90, deliveryScore: 86, collaborationScore: 75, attendanceScore: 95, attendanceDelta: 5, doubleJobBonus: 0, totalScore: 86.5, completionRate: 86, burnoutIndex: 30, carryoverCount: 0, bugCount: 1, weightedQuality: 36, weightedSpeed: 30.1, weightedDiscipline: 5 },
+  // u9: 1 normal (0) = 0 delta
+  { id: 'k7', userId: 'u9', period: '2025-Q1', qualityScore: 94, deliveryScore: 91, collaborationScore: 82, attendanceScore: 88, attendanceDelta: 0, doubleJobBonus: 0, totalScore: 88.75, completionRate: 91, burnoutIndex: 28, carryoverCount: 0, bugCount: 1, weightedQuality: 37.6, weightedSpeed: 31.85, weightedDiscipline: 0 },
+  // u11: no attendance records = 0 delta
+  { id: 'k8', userId: 'u11', period: '2025-Q1', qualityScore: 96, deliveryScore: 94, collaborationScore: 88, attendanceScore: 92, attendanceDelta: 0, doubleJobBonus: 0, totalScore: 92.5, completionRate: 94, burnoutIndex: 18, carryoverCount: 0, bugCount: 0, weightedQuality: 38.4, weightedSpeed: 32.9, weightedDiscipline: 0 },
 ];
 
 export const mockDoubleJobs: DoubleJob[] = [

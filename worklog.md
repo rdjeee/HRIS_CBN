@@ -150,3 +150,30 @@ Stage Summary:
 - QA Double Job support
 - Pull System hints
 - Ticket labels and SLA tracking
+---
+Task ID: 1
+Agent: Main Agent
+Task: Implement attendance-based KPI delta system where Excellent gives small bonus, Normal gives 0, Bad reduces points, Danger reduces more points
+
+Work Log:
+- Added ATTENDANCE_KPI_DELTA constant to types.ts mapping: Excellent=+5, Normal=0, Bad=-10, Danger=-20
+- Added attendanceDelta field to KPIRecord type (alongside existing attendanceScore for visual/radar chart)
+- Updated mock-data.ts with computed attendanceDelta values for each KPI record
+- Modified computeWeightedKPI() to use attendanceDelta directly instead of disciplineScore × weight
+- New formula: KPI = (S_Q × W_Q) + (S_S × W_S) + Δ_Attendance + P_Bonus
+- Updated KPIFormulaDisplay with new formula, delta table showing all 4 category impacts, and updated variable definitions
+- Updated WeightedKPICalculation table headers from D(Raw)/D×W to Δ Absen/Δ_Att
+- Updated IdleEmployeeKPI with delta-based examples and idle KPI = Δ_Attendance
+- Updated KaryawanView with delta display in score breakdown and idle section
+- Updated HRDView radar chart and detail scores to show Δ Attendance
+- Updated DirekturView computeWeightedKPI call to use attendanceDelta
+- Updated Attendance module: CategoryBadge now shows KPI impact, LateReasonDialog shows delta, added Δ Attendance → KPI summary card
+- Added helper functions: formatDelta(), getDeltaColor(), getDeltaBadgeClass(), computeAttendanceDelta()
+- Ran lint: clean pass. TypeScript: no new errors. Browser verification: all features working.
+
+Stage Summary:
+- KPI formula changed from (S_Q×W_Q)+(S_S×W_S)+(S_D×W_D)+P_Bonus to (S_Q×W_Q)+(S_S×W_S)+Δ_Attendance+P_Bonus
+- W_Discipline is now informational only - Δ_Attendance directly modifies KPI without weight multiplication
+- Attendance categories map to KPI deltas: Excellent +5, Normal 0, Bad -10, Danger -20
+- All UI views (Direktur, HRD, Karyawan) updated to show delta system
+- Attendance module shows KPI impact per record in badges and summary
