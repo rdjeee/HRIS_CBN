@@ -177,3 +177,24 @@ Stage Summary:
 - Attendance categories map to KPI deltas: Excellent +5, Normal 0, Bad -10, Danger -20
 - All UI views (Direktur, HRD, Karyawan) updated to show delta system
 - Attendance module shows KPI impact per record in badges and summary
+---
+Task ID: 3
+Agent: Main Agent
+Task: Replace PT Cyber Blitz Nusantara logo with uploaded logo_CBN.tiff
+
+Work Log:
+- Received uploaded file: /home/z/my-project/upload/logo_CBN.tiff (200x200 TIFF RGB)
+- Converted TIFF to PNG: /home/z/my-project/public/logo-cbn.png using PIL/Pillow
+- Generated PWA icons from logo: icon-192x192.png and icon-512x512.png with emerald background
+- Generated sidebar logo: logo-sidebar.png (40x40)
+- Updated layout.tsx: icons now reference /logo-cbn.png instead of CDN SVG
+- Updated login.tsx: replaced Shield icon with <img src="/logo-cbn.png"> in the login card header
+- Updated app-layout.tsx: replaced Zap icon gradient with <img src="/logo-cbn.png"> in sidebar header
+- Updated mobile-layout.tsx: replaced Zap icon with <img src="/logo-cbn.png"> in mobile top header
+- Recreated all PWA infrastructure files that were lost (manifest.json, sw.js, pwa-register.tsx, install-prompt.tsx, mobile-layout.tsx, page.tsx, globals.css)
+- Lint clean, browser verified: login page shows "CBN Logo" image, sidebar shows "CBN" image, mobile header shows "CBN" image
+
+Stage Summary:
+- Logo replaced across all 3 contexts: Login page, Desktop sidebar, Mobile PWA header
+- All PWA infrastructure restored and working
+- Logo format: TIFF → PNG conversion, used as favicon, PWA icons, and in-app branding

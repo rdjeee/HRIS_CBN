@@ -132,9 +132,9 @@ export default function LoginPage() {
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.4, delay: 0.1 }}
-              className="mx-auto flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/30"
+              className="mx-auto flex items-center justify-center w-16 h-16 rounded-2xl overflow-hidden shadow-lg shadow-emerald-500/30 bg-white"
             >
-              <Shield className="w-8 h-8 text-white" />
+              <img src="/logo-cbn.png" alt="CBN Logo" className="w-14 h-14 object-contain" />
             </motion.div>
 
             <motion.div

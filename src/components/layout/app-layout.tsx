@@ -117,8 +117,8 @@ export function AppLayout() {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" className="hover:bg-emerald-50 dark:hover:bg-emerald-900/30">
-                <div className="flex items-center justify-center size-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
-                  <Zap className="size-4" />
+                <div className="flex items-center justify-center size-8 rounded-lg overflow-hidden shadow-sm">
+                  <img src="/logo-cbn.png" alt="CBN" className="size-8 object-contain" />
                 </div>
                 <div className="flex flex-col gap-0.5 leading-none">
                   <span className="font-bold text-sm text-emerald-900 dark:text-emerald-100">
