@@ -198,3 +198,21 @@ Stage Summary:
 - Logo replaced across all 3 contexts: Login page, Desktop sidebar, Mobile PWA header
 - All PWA infrastructure restored and working
 - Logo format: TIFF → PNG conversion, used as favicon, PWA icons, and in-app branding
+---
+Task ID: 4
+Agent: Main Agent
+Task: Replace logo with background-removed version (logo_CBN-removebg-preview.tiff)
+
+Work Log:
+- Received new file: /home/z/my-project/upload/logo_CBN-removebg-preview.tiff (200x200 TIFF RGBA)
+- Confirmed alpha channel exists (0-255 range) — true transparency
+- Converted TIFF to RGBA PNG: /home/z/my-project/public/logo-cbn.png (31KB with transparency)
+- Regenerated PWA icons with transparent logo on emerald background: icon-192x192.png, icon-512x512.png
+- Regenerated sidebar logo: logo-sidebar.png (40x40)
+- No code changes needed — all references already point to /logo-cbn.png
+- Browser verified: login page "CBN Logo", HRD sidebar "CBN" image, mobile Karyawan header "CBN" image
+
+Stage Summary:
+- Logo updated to transparent (removebg) version across all contexts
+- No code changes required — file replacement only
+- All 3 display contexts verified: Login, Desktop Sidebar, Mobile PWA Header
